@@ -28,8 +28,8 @@ func TestPathParamsUseDomainTypes(t *testing.T) {
 		h.ServeHTTP(rr, req)
 
 		assertStatus(t, rr, http.StatusBadRequest)
-		if st.getRun.called {
-			t.Fatalf("expected no store calls, but GetRun was called")
+		if st.getRunCleanupState.called {
+			t.Fatal("GetRunCleanupState called with invalid ID")
 		}
 	})
 
@@ -46,8 +46,8 @@ func TestPathParamsUseDomainTypes(t *testing.T) {
 		h.ServeHTTP(rr, req)
 
 		assertStatus(t, rr, http.StatusBadRequest)
-		if st.getRun.called {
-			t.Fatalf("expected no store calls, but GetRun was called")
+		if st.getRunCleanupState.called {
+			t.Fatal("GetRunCleanupState called with invalid ID")
 		}
 	})
 

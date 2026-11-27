@@ -47,30 +47,11 @@ func runToSummary(run store.Run) domaintypes.RunSummary {
 }
 
 func runMetadataToSummary(run store.ListRunsWithMetadataRow) domaintypes.RunSummary {
-	summary := domaintypes.RunSummary{
-		ID:               run.ID,
-		Status:           run.Status,
-		MigID:            run.MigID,
-		SpecID:           run.SpecID,
-		SpecName:         run.SpecName,
-		SpecSourceDomain: run.SpecSourceDomain,
-		SpecSourceRepo:   run.SpecSourceRepo,
-		RepoID:           run.RepoID,
-		RepoURL:          run.RepoUrl,
-		BaseRef:          run.RepoBaseRef,
-		SourceCommitSHA:  run.SourceCommitSha,
-		Attempt:          run.Attempt,
-		ResumeCount:      domaintypes.RunStats(run.Stats).ResumeCount(),
-		LastError:        run.LastError,
-		CreatedBy:        run.CreatedBy,
-		CreatedAt:        run.CreatedAt.Time,
-	}
-	if run.StartedAt.Valid {
-		summary.StartedAt = &run.StartedAt.Time
-	}
-	if run.FinishedAt.Valid {
-		summary.FinishedAt = &run.FinishedAt.Time
-	}
+	summary := runToSummary(run.Run)
+	summary.RepoURL = run.RepoUrl
+	summary.SpecName = run.SpecName
+	summary.SpecSourceDomain = run.SpecSourceDomain
+	summary.SpecSourceRepo = run.SpecSourceRepo
 	return summary
 }
 
@@ -230,16 +211,11 @@ func getRunHandler(st store.Store) http.HandlerFunc {
 			return
 		}
 		run := state.Run
-		summary := runToSummary(run)
+		summary := runMetadataToSummary(state.ListRunsWithMetadataRow)
 		summary.CleanupEligible = state.CleanupEligible
 		if !run.MigID.IsZero() {
 			if mig, err := st.GetMig(r.Context(), run.MigID); err == nil {
 				summary.MigName = mig.Name
-			}
-		}
-		if !run.RepoID.IsZero() {
-			if repo, err := st.GetRepo(r.Context(), run.RepoID); err == nil {
-				summary.RepoURL = repo.Url
 			}
 		}
 		if counts, _ := getRunCounts(r.Context(), st, run.ID); counts != nil && counts.Total > 0 {

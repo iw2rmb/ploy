@@ -80,7 +80,10 @@ type model struct {
 	selectedUser     string
 	rightPaneList    list.Model
 	runDetailsList   list.Model
-	selectedRunID    domaintypes.RunID
+	selectedRun      domaintypes.RunSummary
+	parentMissing    bool
+	selectedAttempt  int32
+	globalJobTotal   *int
 	runDetails       runDetails
 	detailsRequest   uint64
 	detailsLoading   bool
@@ -109,6 +112,10 @@ type runsLoadedMsg struct {
 	err        error
 }
 type jobsLoadedMsg struct {
+	attempt   int32
+	total     *int
+	nodeName  string
+	parent    *domaintypes.RunSummary
 	requestID uint64
 	err       error
 	runID     domaintypes.RunID

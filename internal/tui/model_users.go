@@ -34,7 +34,7 @@ func (m model) handleUsersLoaded(msg usersLoadedMsg) (tea.Model, tea.Cmd) {
 	m.resetRoot()
 	m.applyWindowSize()
 	createdBy, creator, all := m.runsCreatorScope()
-	commands := []tea.Cmd{loadRunsCmd(m.ctx, m.client, m.baseURL, m.runsRequest, createdBy, creator, all, m.selectedRunID)}
+	commands := []tea.Cmd{loadRunsCmd(m.ctx, m.client, m.baseURL, m.runsRequest, createdBy, creator, all, m.selectedRun.ID)}
 	if m.jobsVisible() {
 		commands = append(commands, m.loadJobs())
 	}
@@ -73,7 +73,7 @@ func (m model) handleEnterFromUsersList() (tea.Model, tea.Cmd) {
 	m.jobsLoading = false
 	m.rightPaneList = newRunsList("RUNS", nil)
 	m.jobList = m.jobList.SetJobs(nil)
-	m.selectedRunID = ""
+	m.globalJobTotal = nil
 	m.resetRoot()
 	m.rootList.Select(usersIndex)
 	m.applyWindowSize()

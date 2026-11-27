@@ -83,14 +83,14 @@ func TestUsersSelectionScopesListsAndRejectsPriorResponses(t *testing.T) {
 		m.rightPaneList.SetFilterText("old")
 		m.rightPaneList.SetFilterState(list.FilterApplied)
 		m.jobList = m.jobList.SetJobs([]domainapi.JobListItem{{JobID: "old-job"}}).SetSelectedJobID("old-job")
-		m.selectedRunID = "old-run"
+		m.selectedRun.ID = "old-run"
 		m.rootList.Select(usersIndex)
 		m.screen = ScreenUsersList
 		m.usersList.Select(selection.index)
 		oldRuns, oldJobs := m.runsRequest, m.jobsRequest
 		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = next.(model)
-		if m.selectedUser != selection.user || m.screen != ScreenPloyList || m.rootList.Index() != usersIndex || !m.selectedRunID.IsZero() || !m.jobList.ConfirmedJobID().IsZero() || m.rightPaneList.IsFiltered() || len(m.rightPaneList.Items()) != 0 || len(m.jobList.Jobs()) != 0 || m.runsRequest <= oldRuns || m.jobsRequest <= oldJobs {
+		if m.selectedUser != selection.user || m.screen != ScreenPloyList || m.rootList.Index() != usersIndex || !m.selectedRun.ID.IsZero() || !m.jobList.ConfirmedJobID().IsZero() || m.rightPaneList.IsFiltered() || len(m.rightPaneList.Items()) != 0 || len(m.jobList.Jobs()) != 0 || m.runsRequest <= oldRuns || m.jobsRequest <= oldJobs {
 			t.Fatal("creator change retained old rows, selections, filters, or request identity")
 		}
 		for _, late := range []tea.Msg{

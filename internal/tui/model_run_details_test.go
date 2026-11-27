@@ -28,12 +28,12 @@ func TestBackspaceClearsConfirmedRunInPloy(t *testing.T) {
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	next, _ = next.(model).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(model)
-	if m.selectedRunID != "second" || m.screen != ScreenRunDetails {
+	if m.selectedRun.ID != "second" || m.screen != ScreenRunDetails {
 		t.Fatal("filtered run was not confirmed")
 	}
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m = next.(model)
-	if !m.selectedRunID.IsZero() || m.screen != ScreenPloyList || m.rootList.Index() != runsIndex {
+	if !m.selectedRun.ID.IsZero() || m.screen != ScreenPloyList || m.rootList.Index() != runsIndex {
 		t.Fatal("Backspace did not return to root Runs and clear the confirmed run")
 	}
 	if item, ok := m.visibleRun(); !ok || item.run.ID != "second" || m.rightPaneList.FilterValue() != "second" {
@@ -64,8 +64,8 @@ func TestRunJobsNavigationRestoresDetails(t *testing.T) {
 	m.rootList.Select(jobsIndex)
 	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(model)
-	if m.screen != ScreenJobsList || m.selectedRunID != "run-abc" || cmd == nil {
-		t.Fatalf("run Jobs = screen %v, scope %q", m.screen, m.selectedRunID)
+	if m.screen != ScreenJobsList || m.selectedRun.ID != "run-abc" || cmd == nil {
+		t.Fatalf("run Jobs = screen %v, scope %q", m.screen, m.selectedRun.ID)
 	}
 	next, _ = m.Update(runDetailsLoadedMsg{requestID: m.detailsRequest, runDetails: runDetails{runID: "run-abc", jobTotal: new(3)}})
 	m = next.(model)
@@ -77,7 +77,7 @@ func TestRunJobsNavigationRestoresDetails(t *testing.T) {
 	assertPloyItems(t, m, []listItem{{title: "✓ java", description: "team/app\n@alice"}, {title: "Jobs", description: "total: 3\n"}})
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m = next.(model)
-	if m.screen != ScreenRunsList || !m.selectedRunID.IsZero() {
+	if m.screen != ScreenRunsList || !m.selectedRun.ID.IsZero() {
 		t.Fatal("Esc failed to return to runs")
 	}
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
@@ -121,5 +121,31 @@ func TestUnassignedNodeRetriesAndRejectsStaleAttempt(t *testing.T) {
 	refresh()
 	if m.runDetails.nodeName != "beta" || m.detailsLoading || m.detailsRequest != reply.requestID {
 		t.Fatal("refresh discarded the assigned node for the current attempt")
+	}
+}
+
+// A new current attempt invalidates an outstanding jobs request even after Esc.
+func TestSelectedJobsRowReloadsTotalWhenCurrentAttemptChanges(t *testing.T) {
+	m := makeRunDetailsModel(t)
+	m.selectedRun.Attempt = 1
+	m.runDetails = runDetails{runID: m.selectedRun.ID, attempt: 1, jobTotal: new(7)}
+	m.rootList.Select(jobsIndex)
+	m.jobsLoading = true
+	old := m.jobsRequest
+	run := m.selectedRun
+	run.Attempt = 2
+	next, cmd := m.Update(runsLoadedMsg{requestID: m.runsRequest, runs: []domaintypes.RunSummary{run}})
+	m = next.(model)
+	if cmd == nil || m.jobsLoading || !m.detailsLoading || m.runDetails.attempt != 2 || m.runJobsEntry().description != "total: —" {
+		t.Fatal("new attempt did not start a fresh count for the highlighted Jobs row")
+	}
+	next, _ = m.Update(jobsLoadedMsg{requestID: old, runID: run.ID, attempt: 1, total: new(7)})
+	m = next.(model)
+	if m.runDetails.jobTotal != nil {
+		t.Fatal("stale jobs total accepted")
+	}
+	next, _ = m.Update(runDetailsLoadedMsg{requestID: m.detailsRequest, runDetails: runDetails{runID: run.ID, attempt: 2, jobTotal: new(3)}})
+	if got := next.(model).runJobsEntry().description; got != "total: 3" {
+		t.Fatalf("new attempt total: %s", got)
 	}
 }

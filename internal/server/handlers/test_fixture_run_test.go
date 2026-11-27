@@ -47,6 +47,5 @@ func (m *handlerStore) CreateDiff(ctx context.Context, params store.CreateDiffPa
 }
 
 func (m *handlerStore) GetRunCleanupState(ctx context.Context, id types.RunID) (store.RunCleanupState, error) {
-	run, err := m.GetRun(ctx, id)
-	return store.RunCleanupState{Run: run, CleanupEligible: m.cleanupEligible}, err
+	return m.getRunCleanupState.record(id)
 }

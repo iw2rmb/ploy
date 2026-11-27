@@ -18,24 +18,22 @@ FROM runs
 ORDER BY created_at DESC, id DESC
 LIMIT $1 OFFSET $2;
 
+-- name: GetRunWithMetadataForUpdate :one
+SELECT
+  sqlc.embed(runs),
+  repos.url AS repo_url,
+  specs.name AS spec_name,
+  COALESCE(specs.source->>'domain', '')::text AS spec_source_domain,
+  COALESCE(specs.source->>'repo', '')::text AS spec_source_repo
+FROM runs
+JOIN repos ON repos.id = runs.repo_id
+JOIN specs ON specs.id = runs.spec_id
+WHERE runs.id = $1
+FOR UPDATE OF runs;
+
 -- name: ListRunsWithMetadata :many
 SELECT
-  runs.id,
-  runs.wave_id,
-  runs.mig_id,
-  runs.spec_id,
-  runs.repo_id,
-  runs.repo_base_ref,
-  runs.source_commit_sha,
-  runs.repo_sha0,
-  runs.created_by,
-  runs.status,
-  runs.attempt,
-  runs.last_error,
-  runs.created_at,
-  runs.started_at,
-  runs.finished_at,
-  runs.stats,
+  sqlc.embed(runs),
   repos.url AS repo_url,
   specs.name AS spec_name,
   COALESCE(specs.source->>'domain', '')::text AS spec_source_domain,

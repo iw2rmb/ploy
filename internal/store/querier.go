@@ -103,6 +103,7 @@ type Querier interface {
 	GetRun(ctx context.Context, id types.RunID) (Run, error)
 	GetRunForUpdate(ctx context.Context, id types.RunID) (Run, error)
 	GetRunSnapshotMetadata(ctx context.Context, id types.RunID) (GetRunSnapshotMetadataRow, error)
+	GetRunWithMetadataForUpdate(ctx context.Context, id types.RunID) (GetRunWithMetadataForUpdateRow, error)
 	GetSpec(ctx context.Context, id types.SpecID) (Spec, error)
 	// Returns spec bundle metadata including object_key for object-storage retrieval.
 	GetSpecBundle(ctx context.Context, id string) (SpecBundle, error)

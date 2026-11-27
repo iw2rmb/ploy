@@ -11,7 +11,8 @@ The root screen (`ScreenPloyList`) shows `Runs`, `Jobs`, and `Users` in the `PLO
 - Enter on a run confirms it in `PLOY`, shows its Jobs total, and replaces `RUNS` with `RUN`.
 - Enter on the run's `Jobs` item opens `PLOY | JOBS` for that run.
 - Enter on root `Jobs` moves focus into the global jobs list.
-- Enter on a job shows its three-line row in `PLOY`. For global jobs, the Run entry shows the run ID and an empty third line.
+- Enter on a global job confirms its parent run and shows the jobs from that job’s attempt. The global text filter clears.
+- The confirmed run has the same row in `PLOY` whether selected through `RUNS` or `JOBS`. The confirmed job replaces the Jobs row.
 
 Highlighting an active root item shows its list in the right pane.
 The TUI checks access to Users before loading the Runs preview at startup.
@@ -85,7 +86,9 @@ The list shows running jobs first. Within each group, jobs with a `started_at` a
 Created and queued jobs without a start time show `-` as their status icon.
 Running jobs show elapsed time from `started_at`.
 
-Opening jobs from run details loads the selected run's current attempt, including start times and display names.
+Direct run selection opens its current attempt. Selection through a job keeps that job’s attempt when returning to run details.
+The Jobs row shows the total for the selected attempt or, in global JOBS, the total for the current creator selection.
+The total includes rows beyond the page limit and rows hidden by the text filter. It shows `total: —` while the count is unknown.
 The root jobs list reserves space for running jobs within its 100-row limit.
 The root jobs list uses the Users selection for `cli-admin` tokens.
 Other tokens retain the global jobs list.
@@ -138,7 +141,7 @@ The TUI uses shared client commands:
 - `internal/client.ListRunsCommand` returns `internal/domain/types.RunSummary` values.
 - `internal/client.ListJobsCommand` returns global job rows.
   Job rows include `display_name`, `started_at`, and `finished_at` when available.
-- `internal/cli/runs.ListRunJobsCommand` returns jobs for the current attempt, including the assigned node ID.
+- `internal/cli/runs.ListRunJobsCommand` returns jobs for the requested attempt, including the assigned node ID.
 - `internal/client.ListNodesCommand` resolves the assigned node ID to the name shown in `RUN`.
 - `internal/cli/job.GetStatusCommand` identifies the attempt for historical global jobs.
 - `internal/cli/common` formats repository labels.

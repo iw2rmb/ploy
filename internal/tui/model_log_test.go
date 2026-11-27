@@ -15,7 +15,7 @@ func TestLogFollowsHighlightedJobAcrossRefreshAndNavigation(t *testing.T) {
 	for _, runID := range []domaintypes.RunID{"", "run"} {
 		t.Run("scope="+runID.String(), func(t *testing.T) {
 			m := InitialModel(t.Context(), http.DefaultClient, &url.URL{})
-			m.selectedRunID = runID
+			m.selectedRun.ID = runID
 			m.rootList.Select(jobsIndex)
 			if !runID.IsZero() {
 				m.screen = ScreenJobsList

@@ -17,8 +17,9 @@ import (
 func TestGetRunCleanupStateResponse(t *testing.T) {
 	finished := time.Now().UTC().Truncate(time.Second)
 	id := types.NewRunID()
-	st := &handlerStore{cleanupEligible: true}
-	st.getRun.val = store.Run{ID: id, MigID: types.NewMigID(), SpecID: types.NewSpecID(), Status: types.RunStatusFail, Attempt: 3, Stats: []byte(`{"resume_count":2}`), FinishedAt: pgtype.Timestamptz{Time: finished, Valid: true}}
+	st := &handlerStore{}
+	st.getRunCleanupState.val.CleanupEligible = true
+	st.getRunCleanupState.val.Run = store.Run{ID: id, MigID: types.NewMigID(), SpecID: types.NewSpecID(), Status: types.RunStatusFail, Attempt: 3, Stats: []byte(`{"resume_count":2}`), FinishedAt: pgtype.Timestamptz{Time: finished, Valid: true}}
 	req := httptest.NewRequest(http.MethodGet, "/v1/runs/"+id.String(), nil)
 	req.SetPathValue("run_id", id.String())
 	rr := httptest.NewRecorder()

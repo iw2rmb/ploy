@@ -85,7 +85,7 @@ func TestRunPreviewShowsSelectedFields(t *testing.T) {
 		m.screen = screen
 		m.rightPaneList.SetItems([]list.Item{run})
 		if screen == ScreenRunDetails {
-			m.selectedRunID = run.run.ID
+			m.selectedRun = run.run
 			m.rootList.SetItems([]list.Item{run, m.runJobsEntry()})
 		}
 		next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 20})

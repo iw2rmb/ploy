@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -254,8 +255,15 @@ func TestListRunsWithMetadataRepoURLFiltersBeforePagination(t *testing.T) {
 			if len(rows) != 1 {
 				t.Fatalf("rows length = %d, want 1", len(rows))
 			}
-			if rows[0].ID != tt.wantRunID {
-				t.Fatalf("run id = %q, want %q", rows[0].ID, tt.wantRunID)
+			if rows[0].Run.ID != tt.wantRunID {
+				t.Fatalf("run id = %q, want %q", rows[0].Run.ID, tt.wantRunID)
+			}
+			state, err := db.GetRunCleanupState(ctx, tt.wantRunID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(state.ListRunsWithMetadataRow, rows[0]) {
+				t.Fatalf("single-run metadata differs from list for %s", tt.wantRunID)
 			}
 		})
 	}

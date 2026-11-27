@@ -197,6 +197,56 @@ func (q *Queries) GetRunSnapshotMetadata(ctx context.Context, id types.RunID) (G
 	return i, err
 }
 
+const getRunWithMetadataForUpdate = `-- name: GetRunWithMetadataForUpdate :one
+SELECT
+  runs.id, runs.wave_id, runs.mig_id, runs.spec_id, runs.repo_id, runs.repo_base_ref, runs.source_commit_sha, runs.repo_sha0, runs.created_by, runs.status, runs.attempt, runs.last_error, runs.created_at, runs.started_at, runs.finished_at, runs.stats,
+  repos.url AS repo_url,
+  specs.name AS spec_name,
+  COALESCE(specs.source->>'domain', '')::text AS spec_source_domain,
+  COALESCE(specs.source->>'repo', '')::text AS spec_source_repo
+FROM runs
+JOIN repos ON repos.id = runs.repo_id
+JOIN specs ON specs.id = runs.spec_id
+WHERE runs.id = $1
+FOR UPDATE OF runs
+`
+
+type GetRunWithMetadataForUpdateRow struct {
+	Run              Run    `json:"run"`
+	RepoUrl          string `json:"repo_url"`
+	SpecName         string `json:"spec_name"`
+	SpecSourceDomain string `json:"spec_source_domain"`
+	SpecSourceRepo   string `json:"spec_source_repo"`
+}
+
+func (q *Queries) GetRunWithMetadataForUpdate(ctx context.Context, id types.RunID) (GetRunWithMetadataForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getRunWithMetadataForUpdate, id)
+	var i GetRunWithMetadataForUpdateRow
+	err := row.Scan(
+		&i.Run.ID,
+		&i.Run.WaveID,
+		&i.Run.MigID,
+		&i.Run.SpecID,
+		&i.Run.RepoID,
+		&i.Run.RepoBaseRef,
+		&i.Run.SourceCommitSha,
+		&i.Run.RepoSha0,
+		&i.Run.CreatedBy,
+		&i.Run.Status,
+		&i.Run.Attempt,
+		&i.Run.LastError,
+		&i.Run.CreatedAt,
+		&i.Run.StartedAt,
+		&i.Run.FinishedAt,
+		&i.Run.Stats,
+		&i.RepoUrl,
+		&i.SpecName,
+		&i.SpecSourceDomain,
+		&i.SpecSourceRepo,
+	)
+	return i, err
+}
+
 const hasRunningJobForRunNode = `-- name: HasRunningJobForRunNode :one
 SELECT EXISTS (
   SELECT 1
@@ -409,22 +459,7 @@ func (q *Queries) ListRunsForRepo(ctx context.Context, arg ListRunsForRepoParams
 
 const listRunsWithMetadata = `-- name: ListRunsWithMetadata :many
 SELECT
-  runs.id,
-  runs.wave_id,
-  runs.mig_id,
-  runs.spec_id,
-  runs.repo_id,
-  runs.repo_base_ref,
-  runs.source_commit_sha,
-  runs.repo_sha0,
-  runs.created_by,
-  runs.status,
-  runs.attempt,
-  runs.last_error,
-  runs.created_at,
-  runs.started_at,
-  runs.finished_at,
-  runs.stats,
+  runs.id, runs.wave_id, runs.mig_id, runs.spec_id, runs.repo_id, runs.repo_base_ref, runs.source_commit_sha, runs.repo_sha0, runs.created_by, runs.status, runs.attempt, runs.last_error, runs.created_at, runs.started_at, runs.finished_at, runs.stats,
   repos.url AS repo_url,
   specs.name AS spec_name,
   COALESCE(specs.source->>'domain', '')::text AS spec_source_domain,
@@ -450,26 +485,11 @@ type ListRunsWithMetadataParams struct {
 }
 
 type ListRunsWithMetadataRow struct {
-	ID               types.RunID        `json:"id"`
-	WaveID           types.WaveID       `json:"wave_id"`
-	MigID            types.MigID        `json:"mig_id"`
-	SpecID           types.SpecID       `json:"spec_id"`
-	RepoID           types.RepoID       `json:"repo_id"`
-	RepoBaseRef      string             `json:"repo_base_ref"`
-	SourceCommitSha  string             `json:"source_commit_sha"`
-	RepoSha0         string             `json:"repo_sha0"`
-	CreatedBy        *string            `json:"created_by"`
-	Status           types.RunStatus    `json:"status"`
-	Attempt          int32              `json:"attempt"`
-	LastError        *string            `json:"last_error"`
-	CreatedAt        pgtype.Timestamptz `json:"created_at"`
-	StartedAt        pgtype.Timestamptz `json:"started_at"`
-	FinishedAt       pgtype.Timestamptz `json:"finished_at"`
-	Stats            []byte             `json:"stats"`
-	RepoUrl          string             `json:"repo_url"`
-	SpecName         string             `json:"spec_name"`
-	SpecSourceDomain string             `json:"spec_source_domain"`
-	SpecSourceRepo   string             `json:"spec_source_repo"`
+	Run              Run    `json:"run"`
+	RepoUrl          string `json:"repo_url"`
+	SpecName         string `json:"spec_name"`
+	SpecSourceDomain string `json:"spec_source_domain"`
+	SpecSourceRepo   string `json:"spec_source_repo"`
 }
 
 func (q *Queries) ListRunsWithMetadata(ctx context.Context, arg ListRunsWithMetadataParams) ([]ListRunsWithMetadataRow, error) {
@@ -488,22 +508,22 @@ func (q *Queries) ListRunsWithMetadata(ctx context.Context, arg ListRunsWithMeta
 	for rows.Next() {
 		var i ListRunsWithMetadataRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.WaveID,
-			&i.MigID,
-			&i.SpecID,
-			&i.RepoID,
-			&i.RepoBaseRef,
-			&i.SourceCommitSha,
-			&i.RepoSha0,
-			&i.CreatedBy,
-			&i.Status,
-			&i.Attempt,
-			&i.LastError,
-			&i.CreatedAt,
-			&i.StartedAt,
-			&i.FinishedAt,
-			&i.Stats,
+			&i.Run.ID,
+			&i.Run.WaveID,
+			&i.Run.MigID,
+			&i.Run.SpecID,
+			&i.Run.RepoID,
+			&i.Run.RepoBaseRef,
+			&i.Run.SourceCommitSha,
+			&i.Run.RepoSha0,
+			&i.Run.CreatedBy,
+			&i.Run.Status,
+			&i.Run.Attempt,
+			&i.Run.LastError,
+			&i.Run.CreatedAt,
+			&i.Run.StartedAt,
+			&i.Run.FinishedAt,
+			&i.Run.Stats,
 			&i.RepoUrl,
 			&i.SpecName,
 			&i.SpecSourceDomain,

@@ -83,7 +83,8 @@ func TestModelEscTransitions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			m := InitialModel(t.Context(), nil, nil)
 			m.screen = tt.from
-			m.selectedRunID = tt.scope
+			m.selectedRun.ID = tt.scope
+			m.runDetails = runDetails{runID: tt.scope, jobTotal: new(0)}
 			next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 			nm := next.(model)
 			if nm.screen != tt.want || cmd != nil {

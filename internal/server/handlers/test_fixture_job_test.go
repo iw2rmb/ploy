@@ -12,9 +12,9 @@ import (
 
 // handlerStore is the canonical configurable store for handler tests.
 type handlerStore struct {
-	savedGateSBOM   []store.InsertSBOMRowsParams
-	savedGateJob    types.JobID
-	cleanupEligible bool
+	savedGateSBOM      []store.InsertSBOMRowsParams
+	savedGateJob       types.JobID
+	getRunCleanupState mockCall[types.RunID, store.RunCleanupState]
 	store.Store
 
 	getJob                      mockCall[types.JobID, store.Job]

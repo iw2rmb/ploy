@@ -49,7 +49,7 @@ func TestGetRunCleanupStateRequiresTerminalCurrentAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !state.CleanupEligible || state.Attempt != 1 || types.RunStats(state.Stats).ResumeCount() != 2 {
+	if !state.CleanupEligible || state.Run.Attempt != 1 || types.RunStats(state.Run.Stats).ResumeCount() != 2 {
 		t.Fatalf("cleanup state: %+v", state)
 	}
 	if _, err := db.Pool().Exec(ctx, `UPDATE jobs SET status='Running' WHERE id=$1`, jobs[1].ID); err != nil {
@@ -122,7 +122,7 @@ func TestGetRunCleanupStateWaitsForResumeAcrossExpiry(t *testing.T) {
 			if got.state.CleanupEligible == commit {
 				t.Fatalf("commit=%v cleanup state=%+v", commit, got.state)
 			}
-			if commit && (got.state.Status != types.RunStatusRunning || types.RunStats(got.state.Stats).ResumeCount() != 1) {
+			if commit && (got.state.Run.Status != types.RunStatusRunning || types.RunStats(got.state.Run.Stats).ResumeCount() != 1) {
 				t.Fatalf("stale identity: %+v", got.state)
 			}
 		})

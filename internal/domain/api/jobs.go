@@ -33,6 +33,7 @@ type JobStatusResponse struct {
 }
 
 type JobListItem struct {
+	Attempt     int32           `json:"-"`
 	RepoURL     string          `json:"repo_url,omitempty"`
 	JobID       types.JobID     `json:"job_id"`
 	Name        string          `json:"name"`

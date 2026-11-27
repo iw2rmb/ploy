@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -64,7 +65,9 @@ func TestJobSelectionUpdatesContext(t *testing.T) {
 			m := InitialModel(t.Context(), nil, nil)
 			m.usersLoading = false
 			m.screen = ScreenJobsList
-			runEntry := listItem{title: "Run", description: "run-abc\n"}
+			runEntry := listItem{title: "✓ java", description: "team/app\n@alice"}
+			seed := makeRunDetailsModel(t)
+			m.rightPaneList = seed.rightPaneList
 			if !runID.IsZero() {
 				m = makeRunDetailsModel(t)
 				m.rootList.Select(jobsIndex)
@@ -73,17 +76,17 @@ func TestJobSelectionUpdatesContext(t *testing.T) {
 				runEntry = listItem{title: "✓ java", description: "team/app\n@alice"}
 			}
 			jobs := []domainapi.JobListItem{
-				{JobID: "job-1", DisplayName: "deploy", RunID: "run-abc", RepoURL: "https://example.com/team/app.git", Status: domaintypes.JobStatusSuccess},
+				{JobID: "job-1", Attempt: 1, DisplayName: "deploy", RunID: "run-abc", RepoURL: "https://example.com/team/app.git", Status: domaintypes.JobStatusSuccess},
 				{JobID: "job-2", DisplayName: "verify", RunID: "run-abc", RepoURL: "https://example.com/team/app.git", Status: domaintypes.JobStatusSuccess},
 			}
 			next, _ := m.Update(jobsLoadedMsg{requestID: m.jobsRequest, runID: runID, jobs: jobs})
 			m = next.(model)
 			result, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-			if cmd != nil {
-				t.Fatal("job selection issued a command")
+			if (cmd != nil) != runID.IsZero() {
+				t.Fatal("only global confirmation loads the scoped list")
 			}
 			selected := result.(model)
-			if selected.screen != ScreenJobsList || selected.selectedRunID != runID {
+			if selected.screen != ScreenJobsList || selected.selectedRun.ID != "run-abc" {
 				t.Fatal("job selection changed the screen or scope")
 			}
 			if got := selected.jobList.ConfirmedJobID(); got != "job-1" {
@@ -93,9 +96,11 @@ func TestJobSelectionUpdatesContext(t *testing.T) {
 				runEntry,
 				{title: "✓ deploy", description: "team/app\n0s"},
 			})
+			next, _ = selected.Update(jobsLoadedMsg{requestID: selected.jobsRequest, runID: selected.selectedRun.ID, attempt: selected.jobsAttempt(), jobs: jobs})
+			selected = next.(model)
 			selected.jobList = selected.jobList.Select(1)
 			jobs[0].DurationMs = 6500
-			result, _ = selected.Update(jobsLoadedMsg{requestID: m.jobsRequest, runID: runID, jobs: []domainapi.JobListItem{jobs[1], jobs[0]}})
+			result, _ = selected.Update(jobsLoadedMsg{requestID: selected.jobsRequest, runID: selected.selectedRun.ID, attempt: selected.jobsAttempt(), jobs: []domainapi.JobListItem{jobs[1], jobs[0]}})
 			refreshed := result.(model)
 			if refreshed.jobList.ConfirmedJobID() != "job-1" || refreshed.jobList.SelectedJobID() != "job-2" {
 				t.Fatal("refresh changed highlighted or confirmed job identity")
@@ -114,7 +119,7 @@ func TestJobsScopeRejectsStaleResponses(t *testing.T) {
 	m.usersLoading = false
 	m.screen = ScreenJobsList
 	m.jobList = m.jobList.SetJobs([]domainapi.JobListItem{{JobID: "job-global", RunID: "run-global"}}).SetSelectedJobID("job-global")
-	m.setRun("run-current")
+	m.confirmRun(domaintypes.RunSummary{ID: "run-current"}, 0)
 	if len(m.jobList.Jobs()) != 0 || m.jobList.ConfirmedJobID() != "" {
 		t.Fatal("scope switch retained old job state")
 	}
@@ -125,27 +130,27 @@ func TestJobsScopeRejectsStaleResponses(t *testing.T) {
 			t.Fatalf("accepted stale scope %q", scope)
 		}
 	}
-	next, _ := m.Update(jobsLoadedMsg{runID: "run-current", jobs: []domainapi.JobListItem{{JobID: "job-current", RunID: "run-current"}}})
+	next, _ := m.Update(jobsLoadedMsg{requestID: m.jobsRequest, runID: "run-current", jobs: []domainapi.JobListItem{{JobID: "job-current", Attempt: 1, RunID: "run-current"}}})
 	m = next.(model)
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(model)
 	if m.jobList.ConfirmedJobID() != "job-current" {
 		t.Fatal("current job selection was not confirmed")
 	}
-	m.setRun("")
-	next, _ = m.Update(jobsLoadedMsg{runID: "run-current", jobs: []domainapi.JobListItem{{JobID: "job-stale"}}})
+	m.confirmRun(domaintypes.RunSummary{}, 0)
+	next, _ = m.Update(jobsLoadedMsg{requestID: m.jobsRequest, runID: "run-current", jobs: []domainapi.JobListItem{{JobID: "job-stale"}}})
 	m = next.(model)
 	if len(m.jobList.Jobs()) != 0 {
 		t.Fatal("global scope accepted scoped jobs")
 	}
 }
 
-// Filtering a global list selects the visible job without changing its origin.
-func TestFilteredGlobalJobSelectionKeepsGlobalScope(t *testing.T) {
+// Filtering a global list selects the visible job and opens its attempt.
+func TestFilteredGlobalJobSelectionOpensParentAttempt(t *testing.T) {
 	m := InitialModel(t.Context(), nil, nil)
 	m.usersLoading = false
 	m.screen = ScreenJobsList
-	m.jobList = m.jobList.SetJobs([]domainapi.JobListItem{{JobID: "job-first", DisplayName: "alpha", RunID: "run-first"}, {JobID: "job-q", DisplayName: "query", RunID: "run-q"}})
+	m.jobList = m.jobList.SetJobs([]domainapi.JobListItem{{JobID: "job-first", DisplayName: "alpha", RunID: "run-first"}, {JobID: "job-q", Attempt: 2, DisplayName: "query", RunID: "run-q"}})
 	for _, msg := range []tea.KeyPressMsg{{Code: '/', Text: "/"}, {Code: 'q', Text: "q"}} {
 		next, cmd := m.Update(msg)
 		m = applyRunFilterCommands(next.(model), cmd)
@@ -167,20 +172,18 @@ func TestFilteredGlobalJobSelectionKeepsGlobalScope(t *testing.T) {
 	}
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(model)
-	if m.jobList.ConfirmedJobID() != "job-q" || !m.selectedRunID.IsZero() {
-		t.Fatalf("job selection = %q, selected run %q", m.jobList.ConfirmedJobID(), m.selectedRunID)
+	if m.jobList.ConfirmedJobID() != "job-q" || m.selectedRun.ID != "run-q" || m.selectedAttempt != 2 || m.jobList.IsFiltered() {
+		t.Fatalf("job selection = %q, selected run %q", m.jobList.ConfirmedJobID(), m.selectedRun.ID)
 	}
-	next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	m = applyRunFilterCommands(next.(model), cmd)
-	if m.screen != ScreenJobsList || m.jobList.IsFiltered() {
-		t.Fatal("Esc failed to clear the job filter")
-	}
+	parent := domaintypes.RunSummary{ID: "run-q", Attempt: 4, SpecName: "build"}
+	next, _ = m.Update(jobsLoadedMsg{requestID: m.jobsRequest, runID: "run-q", attempt: 2, parent: &parent, total: new(3), jobs: m.jobList.Jobs(), nodeName: "historical"})
+	m = next.(model)
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m = next.(model)
-	if m.screen != ScreenPloyList {
-		t.Fatal("global Jobs returned to run details")
+	if m.screen != ScreenRunDetails || m.runDetails.nodeName != "historical" || m.runJobsEntry().description != "total: 3" || m.selectedRun.SpecName != "build" {
+		t.Fatal("Esc lost historical run details or jobs total")
 	}
-	assertPloyItems(t, m, []listItem{{title: "Runs", description: "select run\n"}, {title: "Jobs", description: "select job\n"}, {title: "Users", description: "cli-admin only\n"}})
+
 }
 
 // A response from an earlier root visit cannot reset the selected job.
@@ -202,7 +205,7 @@ func TestJobsLatestRequestPreservesSelection(t *testing.T) {
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(model)
 
-	next, _ = m.Update(jobsLoadedMsg{requestID: m.jobsRequest, jobs: []domainapi.JobListItem{{JobID: "job-current", RunID: "run-current"}}})
+	next, _ = m.Update(jobsLoadedMsg{requestID: m.jobsRequest, jobs: []domainapi.JobListItem{{JobID: "job-current", Attempt: 1, RunID: "run-current"}}})
 	m = next.(model)
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(model)
@@ -219,5 +222,83 @@ func TestJobsLatestRequestPreservesSelection(t *testing.T) {
 	if m.jobList.ConfirmedJobID() != "job-current" || len(m.jobList.Jobs()) != 1 || m.jobList.Jobs()[0].JobID != "job-current" {
 		t.Fatal("late preview reset the current selection")
 	}
-	assertPloyItems(t, m, []listItem{{title: "Run", description: "run-current\n"}, {title: "  -", description: "-\n0s"}})
+	assertPloyItems(t, m, []listItem{{title: "  -", description: "-\n"}, {title: "  -", description: "-\n0s"}})
+}
+
+func TestGlobalJobsRowUsesServerTotal(t *testing.T) {
+	m := InitialModel(t.Context(), nil, nil)
+	m.screen = ScreenJobsList
+	for _, n := range []int{206, 0} {
+		next, _ := m.Update(jobsLoadedMsg{total: &n})
+		m = next.(model)
+		if item := m.rootList.Items()[jobsIndex].(listItem); item.description != fmt.Sprintf("total: %d", n) {
+			t.Fatalf("jobs row: %+v", item)
+		}
+	}
+}
+
+// Refreshing the parent of a historical job keeps the job's attempt selected.
+func TestHistoricalJobRefreshUpdatesParentRun(t *testing.T) {
+	m := InitialModel(t.Context(), nil, nil)
+	m.screen = ScreenJobsList
+	m.usersLoading = false
+	parent := domaintypes.RunSummary{ID: "run", Attempt: 4, Status: domaintypes.RunStatusRunning}
+	m.confirmRun(parent, 2)
+	rows := []domainapi.JobListItem{{JobID: "job", RunID: "run", Attempt: 2, Status: domaintypes.JobStatusSuccess}}
+	m.jobList = m.jobList.SetJobs(rows).SetSelectedJobID("job")
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 20})
+	m = next.(model)
+	if !m.refreshScheduled {
+		t.Fatal("visible running parent did not schedule a refresh")
+	}
+	parent.Status = domaintypes.RunStatusSuccess
+	next, _ = m.Update(runsLoadedMsg{requestID: m.runsRequest, runs: []domaintypes.RunSummary{parent}})
+	m = next.(model)
+	if item := m.rootList.Items()[runsIndex].(runItem); item.run.Status != parent.Status || m.jobsAttempt() != 2 || m.jobList.ConfirmedJobID() != "job" {
+		t.Fatal("refresh lost parent status or selected attempt")
+	}
+}
+
+// A successful parent lookup survives a failed jobs request.
+func TestScopedJobsFailurePreservesParent(t *testing.T) {
+	m := InitialModel(t.Context(), nil, nil)
+	m.screen = ScreenJobsList
+	m.confirmRun(domaintypes.RunSummary{ID: "run"}, 1)
+	m.parentMissing = true
+	parent := domaintypes.RunSummary{ID: "run", SpecName: "migration", Attempt: 3}
+	next, _ := m.Update(jobsLoadedMsg{requestID: m.jobsRequest, runID: "run", attempt: 1, parent: &parent, err: errors.New("jobs unavailable")})
+	m = next.(model)
+	if m.selectedRun.SpecName != "migration" || m.parentMissing {
+		t.Fatal("discarded the parent lookup after jobs failed")
+	}
+}
+
+// An attempt lookup can confirm only the job still highlighted in global JOBS.
+func TestJobAttemptLookupHonorsCurrentSelection(t *testing.T) {
+	m := InitialModel(t.Context(), nil, nil)
+	m.usersLoading = false
+	m.screen = ScreenJobsList
+	m.jobList = m.jobList.SetJobs([]domainapi.JobListItem{{JobID: "a", RunID: "run"}, {JobID: "b", RunID: "run"}})
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	next, cmd := m.Update(enter)
+	m = next.(model)
+	if cmd == nil || !m.selectedRun.ID.IsZero() {
+		t.Fatal("missing attempt lookup")
+	}
+	reply := jobAttemptLoadedMsg{requestID: m.jobsRequest, jobID: "a", runID: "run", attempt: 2}
+	m.jobList = m.jobList.Select(1)
+	next, _ = m.Update(reply)
+	m = next.(model)
+	if !m.selectedRun.ID.IsZero() || m.jobsLoading {
+		t.Fatal("lookup confirmed a job after the cursor moved")
+	}
+	next, _ = m.Update(enter)
+	m = next.(model)
+	reply.jobID = "b"
+	reply.requestID = m.jobsRequest
+	next, _ = m.Update(reply)
+	m = next.(model)
+	if m.selectedRun.ID != "run" || m.jobsAttempt() != 2 || m.jobList.ConfirmedJobID() != "b" {
+		t.Fatal("lookup discarded the selected job")
+	}
 }

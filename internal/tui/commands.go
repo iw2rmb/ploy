@@ -12,6 +12,7 @@ import (
 	sharedclient "github.com/iw2rmb/ploy/internal/client"
 	domainapi "github.com/iw2rmb/ploy/internal/domain/api"
 	domaintypes "github.com/iw2rmb/ploy/internal/domain/types"
+	migsapi "github.com/iw2rmb/ploy/internal/migs/api"
 )
 
 // loadRunsCmd returns a tea.Cmd that fetches the runs list.
@@ -30,46 +31,53 @@ func loadRunsCmd(ctx context.Context, client *http.Client, baseURL *url.URL, req
 		if selectedRunID.IsZero() || err != nil {
 			return msg
 		}
-		// RUNS keeps its first page even when a confirmed RUN moves to an older page.
-		for page := result; ; {
-			for _, run := range page {
-				if run.ID == selectedRunID {
-					if cmd.Offset > 0 {
-						msg.offPageRun = &run
-					}
-					return msg
-				}
-			}
-			if len(page) < int(cmd.Limit) {
-				return msg
-			}
-			cmd.Offset += cmd.Limit
-			page, msg.err = cmd.Run(ctx)
-			if msg.err != nil {
+		for _, run := range result {
+			if run.ID == selectedRunID {
 				return msg
 			}
 		}
+		run, err := (cliruns.GetStatusCommand{Client: client, BaseURL: baseURL, RunID: selectedRunID}).Run(ctx)
+		msg.err = err
+		if err == nil {
+			msg.offPageRun = &run
+		}
+		return msg
 	}
 }
 
 // loadJobsCmd returns a tea.Cmd that fetches the jobs list.
-func loadJobsCmd(ctx context.Context, client *http.Client, baseURL *url.URL, runID domaintypes.RunID, requestID uint64, previous []domainapi.JobListItem, createdBy string, repos map[domaintypes.RunID]string) tea.Cmd {
+func loadJobsCmd(ctx context.Context, client *http.Client, baseURL *url.URL, scope runDetails, requestID uint64, previous []domainapi.JobListItem, createdBy string, repos map[domaintypes.RunID]string, needParent bool) tea.Cmd {
 	return func() tea.Msg {
-		msg := jobsLoadedMsg{runID: runID, requestID: requestID}
+		runID := scope.runID
+		msg := jobsLoadedMsg{runID: runID, attempt: scope.attempt, requestID: requestID}
 		if client != nil && client.Timeout > 0 {
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, client.Timeout)
 			defer cancel()
 		}
 		if runID.IsZero() {
-			msg.jobs, msg.err = loadGlobalJobs(ctx, client, baseURL, previous, createdBy)
+			msg.jobs, msg.total, msg.err = loadGlobalJobs(ctx, client, baseURL, previous, createdBy)
 		} else {
-			result, err := (cliruns.ListRunJobsCommand{Client: client, BaseURL: baseURL, RunID: runID}).Run(ctx)
-			if err != nil {
+			if needParent {
+				parent, err := (cliruns.GetStatusCommand{Client: client, BaseURL: baseURL, RunID: runID}).Run(ctx)
 				msg.err = err
+				if err == nil {
+					msg.parent = &parent
+					if repos == nil {
+						repos = make(map[domaintypes.RunID]string)
+					}
+					repos[runID] = parent.RepoURL
+				}
+			}
+			result, err := runJobsForAttempt(ctx, client, baseURL, runID, scope.attempt)
+			if err != nil {
+				msg.err = errors.Join(msg.err, err)
 				return msg
 			}
 			msg.jobs = runJobItems(result)
+			details, err := resolveRunDetails(ctx, client, baseURL, scope, result.Jobs)
+			msg.total, msg.nodeName = details.jobTotal, details.nodeName
+			msg.err = errors.Join(msg.err, err)
 		}
 		repoErr := fillJobRepoURLs(ctx, client, baseURL, msg.jobs, repos)
 		msg.err = errors.Join(msg.err, repoErr)
@@ -93,34 +101,45 @@ type runDetailsLoadedMsg struct {
 func loadRunDetailsCmd(ctx context.Context, client *http.Client, baseURL *url.URL, details runDetails, requestID uint64) tea.Cmd {
 	return func() tea.Msg {
 		msg := runDetailsLoadedMsg{runDetails: details, requestID: requestID}
-		cmd := cliruns.ListRunJobsCommand{Client: client, BaseURL: baseURL, RunID: details.runID}
-		if details.attempt > 0 {
-			cmd.Attempt = &details.attempt
-		}
-		jobs, err := cmd.Run(ctx)
+		jobs, err := runJobsForAttempt(ctx, client, baseURL, details.runID, details.attempt)
 		if err != nil {
 			msg.err = err
 			return msg
 		}
-		total := len(jobs.Jobs)
-		msg.jobTotal = &total
-		if details.nodeName != "" {
-			return msg
-		}
-		for _, job := range jobs.Jobs {
-			if job.NodeID == nil || job.NodeID.IsZero() {
-				continue
-			}
-			nodes, err := (sharedclient.ListNodesCommand{Client: client, BaseURL: baseURL}).Run(ctx)
-			msg.err = err
-			for _, node := range nodes {
-				if node.ID == *job.NodeID {
-					msg.nodeName = node.Name
-					break
-				}
-			}
-			break
-		}
+		msg.runDetails, msg.err = resolveRunDetails(ctx, client, baseURL, details, jobs.Jobs)
 		return msg
 	}
+}
+
+func runJobsForAttempt(ctx context.Context, client *http.Client, baseURL *url.URL, runID domaintypes.RunID, attempt int32) (migsapi.ListRunJobsResponse, error) {
+	cmd := cliruns.ListRunJobsCommand{Client: client, BaseURL: baseURL, RunID: runID}
+	if attempt > 0 {
+		cmd.Attempt = &attempt
+	}
+	return cmd.Run(ctx)
+}
+
+func resolveRunDetails(ctx context.Context, client *http.Client, baseURL *url.URL, details runDetails, jobs []migsapi.RunJob) (runDetails, error) {
+	total := len(jobs)
+	details.jobTotal = &total
+	if details.nodeName != "" {
+		return details, nil
+	}
+	for _, job := range jobs {
+		if job.NodeID == nil || job.NodeID.IsZero() {
+			continue
+		}
+		nodes, err := (sharedclient.ListNodesCommand{Client: client, BaseURL: baseURL}).Run(ctx)
+		if err != nil {
+			return details, err
+		}
+		for _, node := range nodes {
+			if node.ID == *job.NodeID {
+				details.nodeName = node.Name
+				return details, nil
+			}
+		}
+		break
+	}
+	return details, nil
 }

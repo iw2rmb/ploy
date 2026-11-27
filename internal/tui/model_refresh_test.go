@@ -67,7 +67,7 @@ func TestRunsRefreshRejectsOldFilterRows(t *testing.T) {
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(model)
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if next.(model).selectedRunID != "run-current" {
+	if next.(model).selectedRun.ID != "run-current" {
 		t.Fatal("Enter selected a removed run")
 	}
 }
@@ -197,13 +197,13 @@ func TestRunsRefreshResumesAfterDetails(t *testing.T) {
 	m = next.(model)
 	next, cmd = m.Update(refreshTickMsg(time.Now()))
 	m = next.(model)
-	if cmd != nil || m.refreshScheduled || m.runsLoading {
-		t.Fatal("highlighting Jobs continued polling hidden runs")
+	if cmd == nil || !m.refreshScheduled || !m.runsLoading {
+		t.Fatal("highlighting Jobs stopped refreshing the visible parent run")
 	}
 	next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m = next.(model)
-	if cmd == nil || !m.refreshScheduled {
-		t.Fatal("returning to active runs did not schedule refresh")
+	if cmd != nil || !m.refreshScheduled {
+		t.Fatal("returning to active runs replaced the pending refresh")
 	}
 	next, cmd = m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	m = next.(model)

@@ -8,7 +8,7 @@ import (
 )
 
 type RunCleanupState struct {
-	Run
+	ListRunsWithMetadataRow
 	CleanupEligible bool
 }
 
@@ -37,7 +37,7 @@ func (s *PgStore) GetRunCleanupState(ctx context.Context, id types.RunID) (RunCl
 	}
 	defer tx.Rollback(ctx)
 	q := s.Queries.WithTx(tx)
-	run, err := q.GetRunForUpdate(ctx, id)
+	metadata, err := q.GetRunWithMetadataForUpdate(ctx, id)
 	if err != nil {
 		return RunCleanupState{}, err
 	}
@@ -46,7 +46,8 @@ func (s *PgStore) GetRunCleanupState(ctx context.Context, id types.RunID) (RunCl
 	if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
 		return RunCleanupState{}, err
 	}
-	state := RunCleanupState{Run: run}
+	run := metadata.Run
+	state := RunCleanupState{ListRunsWithMetadataRow: ListRunsWithMetadataRow(metadata)}
 	if runRetentionExpired(run, now) {
 		jobs, err := q.ListJobsByRunAttempt(ctx, ListJobsByRunAttemptParams{RunID: id, Attempt: run.Attempt})
 		if err != nil {

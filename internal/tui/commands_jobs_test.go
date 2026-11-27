@@ -69,17 +69,18 @@ func TestGlobalJobsHydratesExactJobsAndReusesRunAttempts(t *testing.T) {
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
-	msg := loadJobsCmd(t.Context(), server.Client(), base, "", 1, nil, "", nil)().(jobsLoadedMsg)
+	msg := loadJobsCmd(t.Context(), server.Client(), base, runDetails{}, 1, nil, "", nil, false)().(jobsLoadedMsg)
 	jobs := msg.jobs
 	if msg.err != nil {
 		t.Fatal(msg.err)
 	}
+	wantAttempts := []int32{1, 1, 2, 1}
 	wantNames := []string{"old-step-a", "deprecations", "healing", "old-step-b"}
 	if len(jobs) != len(page) {
 		t.Fatalf("jobs count = %d, want %d", len(jobs), len(page))
 	}
 	for i, job := range jobs {
-		if job.JobID != page[i].JobID || job.RunID != page[i].RunID || job.RepoID != repoID || job.RepoURL != "https://git.example.com/team/app.git" || job.DisplayName != wantNames[i] || job.StartedAt == nil || !job.StartedAt.Equal(started) {
+		if job.Attempt != wantAttempts[i] || job.JobID != page[i].JobID || job.RunID != page[i].RunID || job.RepoID != repoID || job.RepoURL != "https://git.example.com/team/app.git" || job.DisplayName != wantNames[i] || job.StartedAt == nil || !job.StartedAt.Equal(started) {
 			t.Fatalf("job %d lost page order or exact metadata: %+v", i, job)
 		}
 	}
@@ -102,7 +103,7 @@ func TestGlobalJobsIncludesRunningJobsOutsideFirstPage(t *testing.T) {
 	runID, repoID := domaintypes.NewRunID(), domaintypes.NewRepoID()
 	start := time.Now()
 	job := func(status domaintypes.JobStatus) domainapi.JobListItem {
-		return domainapi.JobListItem{JobID: domaintypes.NewJobID(), RepoID: repoID, RunID: runID, Status: status, StartedAt: &start}
+		return domainapi.JobListItem{Attempt: 1, JobID: domaintypes.NewJobID(), RepoID: repoID, RunID: runID, Status: status, StartedAt: &start}
 	}
 	firstPage := []domainapi.JobListItem{job(domaintypes.JobStatusRunning)}
 	for i := 1; i < 100; i++ {
@@ -139,7 +140,10 @@ func TestGlobalJobsIncludesRunningJobsOutsideFirstPage(t *testing.T) {
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
-	jobs, err := loadGlobalJobs(t.Context(), server.Client(), base, firstPage, "alice")
+	jobs, total, err := loadGlobalJobs(t.Context(), server.Client(), base, firstPage, "alice")
+	if total == nil || *total != 101 {
+		t.Fatalf("global total = %v, want 101", total)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +156,7 @@ func TestGlobalJobsIncludesRunningJobsOutsideFirstPage(t *testing.T) {
 			t.Fatalf("job %d = %s, want %s", i, jobs[i].JobID, want[i].JobID)
 		}
 	}
-	jobs, err = loadGlobalJobs(t.Context(), server.Client(), base, firstPage, "bob")
+	jobs, _, err = loadGlobalJobs(t.Context(), server.Client(), base, firstPage, "bob")
 	if err == nil || len(jobs) != len(firstPage) || jobs[len(jobs)-1].JobID != firstPage[99].JobID {
 		t.Fatalf("running query failure returned %d jobs, err = %v", len(jobs), err)
 	}
@@ -186,7 +190,7 @@ func TestGlobalJobsPreservesMembershipWhenExactMetadataFails(t *testing.T) {
 			}))
 			defer server.Close()
 			base, _ := url.Parse(server.URL)
-			jobs, err := loadGlobalJobs(context.Background(), server.Client(), base, nil, "")
+			jobs, _, err := loadGlobalJobs(context.Background(), server.Client(), base, nil, "")
 			if err == nil || len(jobs) != 1 || jobs[0].JobID != jobID || jobs[0].DisplayName != "" {
 				t.Fatalf("metadata failure must preserve listed row and report error, jobs=%+v error=%v", jobs, err)
 			}
@@ -216,7 +220,7 @@ func TestGlobalJobsCancelsMetadataRequest(t *testing.T) {
 	base, _ := url.Parse(server.URL)
 	done := make(chan error, 1)
 	go func() {
-		_, err := loadGlobalJobs(ctx, server.Client(), base, nil, "")
+		_, _, err := loadGlobalJobs(ctx, server.Client(), base, nil, "")
 		done <- err
 	}()
 	select {
@@ -242,6 +246,7 @@ func TestGlobalJobsReusesOnlyMatchingUnchangedRows(t *testing.T) {
 			started := time.Date(2026, 11, 20, 12, 36, 33, 0, time.UTC)
 			listed := domainapi.JobListItem{JobID: jobID, RunID: runID, RepoID: repoID, Name: "mig-0", JobType: domaintypes.JobTypeMig, Status: domaintypes.JobStatusSuccess, DurationMs: 5678}
 			prior := listed
+			prior.Attempt = 1
 			prior.DisplayName, prior.StartedAt, prior.DurationMs = "cached-name", &started, 0
 			switch variant {
 			case "status changed":
@@ -275,7 +280,7 @@ func TestGlobalJobsReusesOnlyMatchingUnchangedRows(t *testing.T) {
 			}))
 			defer server.Close()
 			base, _ := url.Parse(server.URL)
-			jobs, err := loadGlobalJobs(context.Background(), server.Client(), base, []domainapi.JobListItem{prior}, "")
+			jobs, _, err := loadGlobalJobs(context.Background(), server.Client(), base, []domainapi.JobListItem{prior}, "")
 			if err != nil || len(jobs) != 1 {
 				t.Fatalf("jobs=%+v error=%v", jobs, err)
 			}
@@ -294,6 +299,10 @@ func TestGlobalJobsReusesOnlyMatchingUnchangedRows(t *testing.T) {
 			} else if job.StartedAt == nil || !job.StartedAt.Equal(started) {
 				t.Fatalf("start time = %v, want %v", job.StartedAt, started)
 			}
+			if job.Attempt != 1 {
+				t.Fatalf("attempt = %d, want 1", job.Attempt)
+			}
+			job.Attempt = listed.Attempt
 			job.DisplayName, job.StartedAt, job.FinishedAt = listed.DisplayName, listed.StartedAt, listed.FinishedAt
 			if !reflect.DeepEqual(job, listed) {
 				t.Fatalf("metadata overwrote page-owned fields: got %+v, want %+v", job, listed)
@@ -325,7 +334,7 @@ func TestGlobalJobsMetadataFailureKeepsHealthyRun(t *testing.T) {
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
 	previous := []domainapi.JobListItem{{JobID: jobA, RunID: runA, RepoID: repoID, DisplayName: "known-step", StartedAt: &started, Status: domaintypes.JobStatusRunning}}
-	jobs, err := loadGlobalJobs(context.Background(), server.Client(), base, previous, "")
+	jobs, _, err := loadGlobalJobs(context.Background(), server.Client(), base, previous, "")
 	if err == nil || len(jobs) != 2 || jobs[0].JobID != jobA || jobs[0].DisplayName != "known-step" || jobs[0].StartedAt != nil || jobs[1].JobID != jobB || jobs[1].DisplayName != "healing" || jobs[1].StartedAt == nil {
 		t.Fatalf("must preserve membership and healthy metadata with partial error: jobs=%+v error=%v", jobs, err)
 	}
@@ -337,8 +346,65 @@ func TestGlobalJobsListFailureReturnsNoRows(t *testing.T) {
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
-	jobs, err := loadGlobalJobs(context.Background(), server.Client(), base, nil, "")
+	jobs, _, err := loadGlobalJobs(context.Background(), server.Client(), base, nil, "")
 	if err == nil || jobs != nil {
 		t.Fatalf("list failure must return no rows: jobs=%+v error=%v", jobs, err)
+	}
+}
+
+// One historical snapshot supplies the scoped list, count, and assigned node.
+func TestJobSelectionLoadsParentAndSelectedAttempt(t *testing.T) {
+	runID := domaintypes.NewRunID()
+	jobID := domaintypes.NewJobID()
+	nodeID := domaintypes.NodeID(domaintypes.NewNodeKey())
+	requests := map[string]int{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests[r.URL.RequestURI()]++
+		var payload any
+		switch r.URL.RequestURI() {
+		case "/v1/runs/" + runID.String():
+			payload = domaintypes.RunSummary{ID: runID, SpecID: domaintypes.NewSpecID(), MigID: domaintypes.NewMigID(), RepoID: domaintypes.NewRepoID(), SpecName: "migration", Attempt: 2}
+		case "/v1/runs/" + runID.String() + "/jobs?attempt=1":
+			payload = migsapi.ListRunJobsResponse{RunID: runID, RepoID: domaintypes.NewRepoID(), RepoURL: "https://example.org/team/app", Attempt: 1, Jobs: []migsapi.RunJob{{JobID: jobID, NodeID: &nodeID}}}
+		case "/v1/nodes":
+			payload = []map[string]any{{"id": nodeID, "name": "alpha"}}
+		default:
+			t.Errorf("unexpected request %s", r.URL)
+			http.NotFound(w, r)
+			return
+		}
+		if err := json.NewEncoder(w).Encode(payload); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	base, _ := url.Parse(server.URL)
+	msg := loadJobsCmd(t.Context(), server.Client(), base, runDetails{runID: runID, attempt: 1}, 1, nil, "", nil, true)().(jobsLoadedMsg)
+	if msg.err != nil || msg.parent == nil || msg.parent.SpecName != "migration" || msg.parent.Attempt != 2 || msg.total == nil || *msg.total != 1 || msg.attempt != 1 || len(msg.jobs) != 1 || msg.jobs[0].JobID != jobID || msg.jobs[0].Attempt != 1 || msg.nodeName != "alpha" {
+		t.Fatalf("selection response = %+v", msg)
+	}
+	for path, count := range requests {
+		if count != 1 {
+			t.Errorf("%s requested %d times", path, count)
+		}
+	}
+}
+
+// Confirmation can recover an attempt missing from a partially loaded global page.
+func TestLoadJobAttemptUsesSelectedJobStatus(t *testing.T) {
+	runID, jobID := domaintypes.NewRunID(), domaintypes.NewJobID()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RequestURI() != "/v1/jobs/"+jobID.String()+"/status" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		if err := json.NewEncoder(w).Encode(domainapi.JobStatusResponse{JobID: jobID, RunID: runID, RepoID: domaintypes.NewRepoID(), Attempt: 3}); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	base, _ := url.Parse(server.URL)
+	msg := loadJobAttemptCmd(t.Context(), server.Client(), base, runID, jobID, 7)().(jobAttemptLoadedMsg)
+	if msg.err != nil || msg.jobID != jobID || msg.runID != runID || msg.requestID != 7 || msg.attempt != 3 {
+		t.Fatalf("job status = %+v", msg)
 	}
 }

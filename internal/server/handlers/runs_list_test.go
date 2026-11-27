@@ -25,17 +25,19 @@ func TestListRunsHandlerIncludesRepoMetadata(t *testing.T) {
 	st := &handlerStore{
 		listRunsWithMetadata: mockCall[store.ListRunsWithMetadataParams, []store.ListRunsWithMetadataRow]{
 			val: []store.ListRunsWithMetadataRow{{
-				ID:               runID,
-				WaveID:           domaintypes.WaveID(runID.String()),
-				MigID:            migID,
-				SpecID:           specID,
-				RepoID:           repoID,
-				RepoBaseRef:      "main",
-				SourceCommitSha:  sourceSHA,
-				RepoSha0:         sourceSHA,
-				Status:           domaintypes.RunStatusRunning,
-				Attempt:          1,
-				CreatedAt:        now,
+				Run: store.Run{
+					ID:              runID,
+					WaveID:          domaintypes.WaveID(runID.String()),
+					MigID:           migID,
+					SpecID:          specID,
+					RepoID:          repoID,
+					RepoBaseRef:     "main",
+					SourceCommitSha: sourceSHA,
+					RepoSha0:        sourceSHA,
+					Status:          domaintypes.RunStatusRunning,
+					Attempt:         1,
+					CreatedAt:       now,
+				},
 				RepoUrl:          "https://gitlab.example.com/team/service.git",
 				SpecName:         "upgrade-java",
 				SpecSourceDomain: "gitlab.example.com",
@@ -65,6 +67,16 @@ func TestListRunsHandlerIncludesRepoMetadata(t *testing.T) {
 	}
 	if resp.Runs[0].SpecName != "upgrade-java" || resp.Runs[0].SpecSourceDomain != "gitlab.example.com" || resp.Runs[0].SpecSourceRepo != "team/specs" {
 		t.Fatalf("spec display fields not propagated: %+v", resp.Runs[0])
+	}
+	st.getRunCleanupState.val.ListRunsWithMetadataRow = st.listRunsWithMetadata.val[0]
+	one := doRequest(t, getRunHandler(st), http.MethodGet, "/v1/runs/"+runID.String(), nil, "run_id", runID.String())
+	assertStatus(t, one, http.StatusOK)
+	var parent domaintypes.RunSummary
+	if err := json.Unmarshal(one.Body.Bytes(), &parent); err != nil {
+		t.Fatal(err)
+	}
+	if parent.SpecName != resp.Runs[0].SpecName || parent.SpecSourceDomain != resp.Runs[0].SpecSourceDomain || parent.SpecSourceRepo != resp.Runs[0].SpecSourceRepo || parent.RepoURL != resp.Runs[0].RepoURL {
+		t.Fatalf("single-run metadata differs from list: %+v", parent)
 	}
 	if !st.listRunsWithMetadata.called {
 		t.Fatal("ListRunsWithMetadata was not called")

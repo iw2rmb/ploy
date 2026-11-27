@@ -59,17 +59,14 @@ func TestRefreshConfirmedRunBeyondFirstPage(t *testing.T) {
 	completed := run
 	completed.Status = domaintypes.RunStatusSuccess
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		page := firstPage
-		switch offset := r.URL.Query().Get("offset"); offset {
-		case "":
-		case "100":
-			page = []domaintypes.RunSummary{completed}
+		switch r.URL.Path {
+		case "/v1/runs":
+			json.NewEncoder(w).Encode(map[string]any{"runs": firstPage})
+		case "/v1/runs/" + run.ID.String():
+			json.NewEncoder(w).Encode(completed)
 		default:
-			t.Errorf("unexpected offset %q", offset)
-			page = nil
-		}
-		if err := json.NewEncoder(w).Encode(map[string]any{"runs": page}); err != nil {
-			t.Error(err)
+			t.Errorf("unexpected request %s", r.URL)
+			http.NotFound(w, r)
 		}
 	}))
 	defer server.Close()
@@ -176,7 +173,7 @@ func TestLoadCommandsApplyUserScope(t *testing.T) {
 			defer server.Close()
 			base, _ := url.Parse(server.URL)
 			runs := loadRunsCmd(t.Context(), server.Client(), base, 1, "", username, username == "", "")().(runsLoadedMsg)
-			jobs := loadJobsCmd(t.Context(), server.Client(), base, "", 1, nil, username, nil)().(jobsLoadedMsg)
+			jobs := loadJobsCmd(t.Context(), server.Client(), base, runDetails{}, 1, nil, username, nil, false)().(jobsLoadedMsg)
 			if runs.err != nil || jobs.err != nil {
 				t.Fatalf("list errors: %v / %v", runs.err, jobs.err)
 			}
@@ -232,7 +229,7 @@ func TestJobCommandsUseRequestedScope(t *testing.T) {
 					t.Fatalf("current attempt total = %+v", msg)
 				}
 			} else {
-				msg, ok := loadJobsCmd(t.Context(), server.Client(), base, tc.runID, 3, nil, "", map[domaintypes.RunID]string{runID: "https://git.example/team/app"})().(jobsLoadedMsg)
+				msg, ok := loadJobsCmd(t.Context(), server.Client(), base, runDetails{runID: tc.runID}, 3, nil, "", map[domaintypes.RunID]string{runID: "https://git.example/team/app"}, false)().(jobsLoadedMsg)
 				if !ok || msg.runID != tc.runID || msg.requestID != 3 || msg.err != nil {
 					t.Fatalf("job load = %+v, err = %v", msg, msg.err)
 				}
@@ -274,7 +271,7 @@ func TestLoadCommandsReturnRequestErrors(t *testing.T) {
 	base, _ := url.Parse(server.URL)
 	for name, cmd := range map[string]tea.Cmd{
 		"runs":        loadRunsCmd(t.Context(), server.Client(), base, 4, "alice", "", false, ""),
-		"jobs":        loadJobsCmd(t.Context(), server.Client(), base, "run-1", 3, nil, "", nil),
+		"jobs":        loadJobsCmd(t.Context(), server.Client(), base, runDetails{runID: "run-1"}, 3, nil, "", nil, false),
 		"run details": loadRunDetailsCmd(t.Context(), server.Client(), base, runDetails{runID: "run-1"}, 0),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -312,7 +309,8 @@ func TestSessionCancellationStopsBlockedRequests(t *testing.T) {
 		}},
 		{name: "refreshed runs", blockedPath: "/v1/runs", load: func(m model) tea.Cmd { return m.loadRuns() }},
 		{name: "run jobs", blockedPath: "/v1/runs/3LwwG1Z0WzQIVtw5r5WE93j0t8M/jobs", load: func(m model) tea.Cmd {
-			m.selectedRunID = "3LwwG1Z0WzQIVtw5r5WE93j0t8M"
+			m.selectedRun.ID = "3LwwG1Z0WzQIVtw5r5WE93j0t8M"
+			m.selectedRun.SpecID = domaintypes.NewSpecID()
 			return m.loadJobs()
 		}},
 		{name: "run total", blockedPath: "/v1/runs/3LwwG1Z0WzQIVtw5r5WE93j0t8M/jobs", load: func(m model) tea.Cmd {
