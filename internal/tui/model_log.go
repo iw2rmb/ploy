@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 	domaintypes "github.com/iw2rmb/ploy/internal/domain/types"
 	logstream "github.com/iw2rmb/ploy/internal/stream"
@@ -8,14 +10,14 @@ import (
 
 type jobLogState struct {
 	sub   *jobLogSubscription
-	lines []logstream.LogRecord
+	lines []jobLogEntry
 	done  bool
 	err   error
 }
 
 func (m model) highlightedLogJob() domaintypes.JobID {
 	if m.jobsVisible() {
-		if job, ok := m.jobList.SelectedJob(); ok && job.JobType == domaintypes.JobTypePostGate {
+		if job, ok := m.jobList.SelectedJob(); ok && (job.JobType == domaintypes.JobTypePostGate || job.JobType == domaintypes.JobTypeMig && job.DisplayName == "healing") {
 			return job.JobID
 		}
 	}
@@ -43,7 +45,24 @@ func (m *model) applyJobLog(msg jobLogMsg) tea.Cmd {
 	if msg.sub != m.jobLog.sub || m.jobLog.done {
 		return nil
 	}
-	m.jobLog.lines = append(m.jobLog.lines, msg.records...)
+	job, _ := m.jobList.SelectedJob()
+	for _, record := range msg.records {
+		entry := jobLogEntry{LogRecord: record}
+		if job.JobType == domaintypes.JobTypeMig {
+			if event, ok := decodeHealEvent(record.Line); ok {
+				entry.Line = event.headline
+				if event.timestamp != "" {
+					entry.Timestamp = event.timestamp
+				}
+				entry.markdown = event.prompt
+			} else if reasoning, ok := strings.CutPrefix(record.Line, "| "); ok {
+				entry.Line = ""
+				entry.markdown = reasoning
+				entry.reasoning = true
+			}
+		}
+		m.jobLog.lines = append(m.jobLog.lines, entry)
+	}
 	// Each record consumes at least one row. Reserve extra rows for terminal resizes.
 	if drop := len(m.jobLog.lines) - max(1024, m.windowHeight); drop > 0 {
 		clear(m.jobLog.lines[:drop])
@@ -63,4 +82,12 @@ func jobLogRestarted(previous, current domaintypes.JobStatus) bool {
 		return current == domaintypes.JobStatusRunning || current == domaintypes.JobStatusQueued || current == domaintypes.JobStatusCreated
 	}
 	return false
+}
+
+type jobLogEntry struct {
+	logstream.LogRecord
+	markdown    string
+	reasoning   bool
+	renderWidth int
+	rendered    string
 }

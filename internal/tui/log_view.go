@@ -8,7 +8,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/iw2rmb/ploy/internal/stream"
 )
 
 var stderrTimeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
@@ -27,7 +26,7 @@ func (m model) renderJobLog(width int) string {
 
 	// Wrap from the tail so rendering cost depends on the visible records.
 	for i := len(m.jobLog.lines) - 1; i >= 0 && len(rows) < available; i-- {
-		lines := renderLogRecord(m.jobLog.lines[i], width)
+		lines := m.jobLog.lines[i].render(width)
 		slices.Reverse(lines)
 		rows = append(rows, lines...)
 	}
@@ -49,7 +48,8 @@ func plainLogText(text string) string {
 	}, text)
 }
 
-func renderLogRecord(record logstream.LogRecord, width int) []string {
+func (entry *jobLogEntry) render(width int) []string {
+	record := entry.LogRecord
 	timestamp := "--:--:--"
 	if t, err := time.Parse(time.RFC3339Nano, record.Timestamp); err == nil {
 		timestamp = t.UTC().Format(time.TimeOnly)
@@ -59,10 +59,26 @@ func renderLogRecord(record logstream.LogRecord, width int) []string {
 	}
 	const indent = "         "
 	text := plainLogText(record.Line)
-	if width <= len(indent) {
-		return append([]string{ansi.Truncate(timestamp, width, "")}, strings.Split(ansi.Hardwrap(text, width, true), "\n")...)
+	bodyWidth := width
+	if width > len(indent) {
+		bodyWidth -= len(indent)
 	}
-	rows := strings.Split(ansi.Hardwrap(text, width-len(indent), true), "\n")
+	if entry.markdown != "" {
+		if entry.renderWidth != bodyWidth {
+			entry.rendered = renderLogMarkdown(entry.markdown, bodyWidth, entry.reasoning)
+			entry.renderWidth = bodyWidth
+		}
+		if text != "" {
+			text = ansi.Hardwrap(text, bodyWidth, true) + "\n"
+		}
+		text += entry.rendered
+	} else {
+		text = ansi.Hardwrap(text, bodyWidth, true)
+	}
+	if width <= len(indent) {
+		return append([]string{ansi.Truncate(timestamp, width, "")}, strings.Split(text, "\n")...)
+	}
+	rows := strings.Split(text, "\n")
 	rows[0] = timestamp + " " + rows[0]
 	for i := 1; i < len(rows); i++ {
 		rows[i] = indent + rows[i]
