@@ -16,8 +16,18 @@ type jobLogState struct {
 }
 
 func (m model) highlightedLogJob() domaintypes.JobID {
-	if m.jobsVisible() {
-		if job, ok := m.jobList.SelectedJob(); ok && (job.JobType == domaintypes.JobTypePostGate || job.JobType == domaintypes.JobTypeMig && job.DisplayName == "healing") {
+	if !m.jobsVisible() {
+		return ""
+	}
+	job, ok := m.jobList.SelectedJob()
+	if !ok {
+		return ""
+	}
+	switch job.JobType {
+	case domaintypes.JobTypePreGate, domaintypes.JobTypePostGate:
+		return job.JobID
+	case domaintypes.JobTypeMig:
+		if job.DisplayName == "healing" {
 			return job.JobID
 		}
 	}

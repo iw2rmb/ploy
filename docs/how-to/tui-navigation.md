@@ -95,7 +95,7 @@ Seconds remain visible, including `0s`.
 
 ## Job log
 
-The LOG panel follows the highlighted `post_gate` or `healing` job in global and run-scoped JOBS.
+The LOG panel follows the highlighted `pre_gate`, `post_gate`, or `healing` job in global and run-scoped JOBS.
 It shows the latest output with UTC timestamps. Stderr timestamps appear red.
 Wrapped lines align under the output.
 

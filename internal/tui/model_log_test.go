@@ -20,7 +20,7 @@ func TestLogFollowsHighlightedJobAcrossRefreshAndNavigation(t *testing.T) {
 			if !runID.IsZero() {
 				m.screen = ScreenJobsList
 			}
-			jobs := []domainapi.JobListItem{{JobID: "first", JobType: domaintypes.JobTypePostGate}, {JobID: "second", JobType: domaintypes.JobTypePostGate}, {JobID: "mig", JobType: domaintypes.JobTypeMig}}
+			jobs := []domainapi.JobListItem{{JobID: "first", JobType: domaintypes.JobTypePreGate}, {JobID: "second", JobType: domaintypes.JobTypePostGate}, {JobID: "mig", JobType: domaintypes.JobTypeMig}}
 			update := func(msg tea.Msg) { next, _ := m.Update(msg); m = next.(model) }
 			loaded := jobsLoadedMsg{runID: runID, jobs: jobs}
 			update(loaded)
