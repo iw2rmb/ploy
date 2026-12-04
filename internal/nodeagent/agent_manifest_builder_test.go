@@ -197,6 +197,25 @@ func TestBuildManifestFromRequest(t *testing.T) {
 		}
 	})
 
+	for release, want := range map[string]string{
+		"8.0.428":  "registry.example/amata-codex-dotnet-8:latest",
+		"10.0.404": "registry.example/amata-codex-dotnet-10:latest",
+	} {
+		t.Run("dotnet step image for SDK "+release, func(t *testing.T) {
+			req := newStartRunRequest(withMigSpec(contracts.MigSpec{Steps: []contracts.MigStep{{
+				Image: contracts.JobImage{Universal: "registry.example/amata-codex-dotnet-${stack.release.major}:latest"},
+			}}}))
+			req.DetectedStack = &contracts.StackExpectation{Language: "dotnet", Tool: "dotnet", Release: release}
+			manifest, err := buildMigManifest(req, 0, contracts.MigStackUnknown)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if manifest.Image != want {
+				t.Errorf("image = %q, want %q", manifest.Image, want)
+			}
+		})
+	}
+
 	t.Run("single-step image template fails when stack value is unavailable", func(t *testing.T) {
 		req := newStartRunRequest(withMigSpec(contracts.MigSpec{Steps: []contracts.MigStep{{
 			Image: contracts.JobImage{

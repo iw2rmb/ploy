@@ -18,6 +18,7 @@ var (
 // Supported stack placeholders:
 //   - ${stack.language}
 //   - ${stack.release}
+//   - ${stack.release.major} (the first dot-separated component of the release)
 //   - ${stack.tool}
 //
 // Supported env placeholders:
@@ -59,6 +60,10 @@ func expandImageTemplateWithLookup(
 		case "release":
 			if stack != nil {
 				value = stack.Release
+			}
+		case "release.major":
+			if stack != nil {
+				value, _, _ = strings.Cut(stack.Release, ".")
 			}
 		case "tool":
 			if stack != nil {

@@ -50,6 +50,12 @@ func TestExpandImageTemplate(t *testing.T) {
 			wantErr: "unresolved stack placeholders: stack.tool",
 		},
 		{
+			name:    "missing release for major",
+			image:   "registry.example/amata-codex-dotnet-${stack.release.major}:latest",
+			stack:   &StackExpectation{Language: "dotnet", Tool: "dotnet"},
+			wantErr: "unresolved stack placeholders: stack.release.major",
+		},
+		{
 			name:    "missing env value",
 			image:   "${REG}/mig:latest",
 			wantErr: "unresolved environment variables: REG",
