@@ -57,14 +57,6 @@ type Querier interface {
 	CreateWave(ctx context.Context, arg CreateWaveParams) (Wave, error)
 	DeleteArtifactBundle(ctx context.Context, id pgtype.UUID) error
 	DeleteDiff(ctx context.Context, id pgtype.UUID) error
-	// DeleteExpiredArtifactBundles removes artifact bundle rows older than the specified timestamp.
-	DeleteExpiredArtifactBundles(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
-	// DeleteExpiredDiffs removes diff rows older than the specified timestamp.
-	DeleteExpiredDiffs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
-	// DeleteExpiredEvents removes event rows older than the specified timestamp.
-	DeleteExpiredEvents(ctx context.Context, time pgtype.Timestamptz) (int64, error)
-	// DeleteExpiredLogs removes log rows older than the specified timestamp.
-	DeleteExpiredLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
 	// Removes an environment entry by key and target.
 	// No-op if the (key, target) pair does not exist (exec returns no error).
 	DeleteGlobalEnv(ctx context.Context, arg DeleteGlobalEnvParams) error
@@ -120,8 +112,6 @@ type Querier interface {
 	InsertSBOMRows(ctx context.Context, arg []InsertSBOMRowsParams) (int64, error)
 	IsJobTokenActive(ctx context.Context, tokenID string) (bool, error)
 	ListAPITokens(ctx context.Context) ([]ListAPITokensRow, error)
-	// ListArtifactBundlePartitions retrieves all partition names for the artifact_bundles table.
-	ListArtifactBundlePartitions(ctx context.Context) ([]string, error)
 	// Returns artifact bundle metadata including object_key for object-storage retrieval.
 	ListArtifactBundlesByCID(ctx context.Context, cid *string) ([]ArtifactBundle, error)
 	// Returns artifact bundle metadata including object_key for object-storage retrieval.
@@ -139,8 +129,6 @@ type Querier interface {
 	// Lists distinct repos for a mig with last known run metadata,
 	// optionally filtered by repo_url substring.
 	ListDistinctRepos(ctx context.Context, filter string) ([]ListDistinctReposRow, error)
-	// ListEventPartitions retrieves all partition names for the events table.
-	ListEventPartitions(ctx context.Context) ([]string, error)
 	ListEventsByRun(ctx context.Context, runID types.RunID) ([]Event, error)
 	ListEventsByRunSince(ctx context.Context, arg ListEventsByRunSinceParams) ([]Event, error)
 	ListFailedRepoIDsByMig(ctx context.Context, migID types.MigID) ([]types.RepoID, error)
@@ -154,8 +142,6 @@ type Querier interface {
 	// Lists jobs with optional run, node, status, and creator filters, ordered newest-to-oldest by job id.
 	// Joins runs and migs to surface mig_name for CLI and TUI consumers.
 	ListJobsPage(ctx context.Context, arg ListJobsPageParams) ([]ListJobsPageRow, error)
-	// ListLogPartitions retrieves all partition names for the logs table.
-	ListLogPartitions(ctx context.Context) ([]string, error)
 	// Returns log metadata including object_key for object-storage retrieval.
 	ListLogsByRun(ctx context.Context, runID types.RunID) ([]Log, error)
 	// Returns log metadata including object_key for object-storage retrieval.

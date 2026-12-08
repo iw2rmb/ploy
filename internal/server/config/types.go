@@ -49,13 +49,11 @@ type PKIConfig struct {
 type SchedulerConfig struct {
 	HousekeepingInterval time.Duration
 	DiskPruneInterval    time.Duration
-	// TTL is the retention period for logs, events, diffs, and artifact bundles.
-	// Data older than this will be purged by the TTL worker. Default: 30 days.
+	// TTL is the retention period for monthly node metrics partitions. Default: 30 days.
 	TTL time.Duration
 	// TTLInterval is how often the TTL worker runs cleanup. Default: 1 hour.
 	TTLInterval time.Duration
-	// DropPartitions enables dropping entire monthly partitions for expired data
-	// instead of row-by-row deletion. More efficient for large datasets.
+	// DropPartitions enables cleanup of expired monthly node metrics partitions.
 	DropPartitions bool
 	// StaleJobRecoveryInterval is how often stale Running jobs are recovered.
 	// Set to 0 to disable stale-job recovery. Default: 30 seconds.

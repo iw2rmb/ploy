@@ -265,22 +265,6 @@ func (s *schedulerProbeStore) ListConfigBundleMap(ctx context.Context) ([]store.
 	return nil, nil
 }
 
-func (s *schedulerProbeStore) DeleteExpiredLogs(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
-	return 0, nil
-}
-
-func (s *schedulerProbeStore) DeleteExpiredEvents(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
-	return 0, nil
-}
-
-func (s *schedulerProbeStore) DeleteExpiredDiffs(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
-	return 0, nil
-}
-
-func (s *schedulerProbeStore) DeleteExpiredArtifactBundles(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
-	return 0, nil
-}
-
 func (s *schedulerProbeStore) ListStaleRunningJobs(ctx context.Context, cutoff pgtype.Timestamptz) ([]store.ListStaleRunningJobsRow, error) {
 	s.staleRecoveryCalls.Add(1)
 	return nil, nil

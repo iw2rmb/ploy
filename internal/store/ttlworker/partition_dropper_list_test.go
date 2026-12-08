@@ -1,14 +1,7 @@
 package ttlworker
 
 import (
-	"context"
-	"errors"
-	"log/slog"
-	"strings"
 	"testing"
-	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // TestPartitionPattern validates the regex pattern that matches partition names.
@@ -114,74 +107,4 @@ func TestPartitionPattern(t *testing.T) {
 			}
 		})
 	}
-}
-
-// TestDropOldPartitions_ListErrors ensures that listing errors for individual
-// tables are aggregated and returned. The function continues processing other
-// tables even when errors occur.
-func TestDropOldPartitions_ListErrors(t *testing.T) {
-	ctx := context.Background()
-	cutoff := time.Now()
-	logger := slog.Default()
-
-	tests := []struct {
-		name       string
-		setupStore func(*mockStoreWithPartitions)
-		wantErr    string
-	}{
-		{
-			name: "list logs error",
-			setupStore: func(m *mockStoreWithPartitions) {
-				m.listLogsErr = errors.New("list logs failed")
-			},
-			wantErr: "list logs failed",
-		},
-		{
-			name: "list events error",
-			setupStore: func(m *mockStoreWithPartitions) {
-				m.listEventsErr = errors.New("list events failed")
-			},
-			wantErr: "list events failed",
-		},
-		{
-			name: "list artifacts error",
-			setupStore: func(m *mockStoreWithPartitions) {
-				m.listArtifactsErr = errors.New("list artifacts failed")
-			},
-			wantErr: "list artifacts failed",
-		},
-		{
-			name: "list metrics error",
-			setupStore: func(m *mockStoreWithPartitions) {
-				m.listMetricsErr = errors.New("list metrics failed")
-			},
-			wantErr: "list metrics failed",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			mock := &mockStoreWithPartitions{}
-			tt.setupStore(mock)
-
-			// Should return error when listing fails (errors are aggregated).
-			err := DropOldPartitions(ctx, &pgxpool.Pool{}, mock, cutoff, logger)
-			if err == nil {
-				t.Error("expected error, got nil")
-			} else if !errors.Is(err, errors.Unwrap(err)) {
-				// Just verify we got an error containing the expected message
-				if !containsError(err, tt.wantErr) {
-					t.Errorf("expected error containing %q, got %v", tt.wantErr, err)
-				}
-			}
-		})
-	}
-}
-
-// containsError checks if the error message contains the given substring.
-func containsError(err error, substr string) bool {
-	if err == nil {
-		return false
-	}
-	return strings.Contains(err.Error(), substr)
 }

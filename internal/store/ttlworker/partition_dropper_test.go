@@ -2,42 +2,42 @@ package ttlworker
 
 import (
 	"context"
+	"errors"
+	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// mockStoreWithPartitions implements the Store interface with partition listing.
-// This mock is shared across partition dropper tests to simulate store behavior
-// for both listing partitions and handling various error conditions.
-type mockStoreWithPartitions struct {
+type metricsStore struct {
 	mockStore
-	logPartitions            []string
-	eventPartitions          []string
-	artifactBundlePartitions []string
-	nodeMetricsPartitions    []string
-	listLogsErr              error
-	listEventsErr            error
-	listArtifactsErr         error
-	listMetricsErr           error
-	pool                     *pgxpool.Pool
+	partition string
+	err       error
 }
 
-func (m *mockStoreWithPartitions) ListLogPartitions(ctx context.Context) ([]string, error) {
-	return m.logPartitions, m.listLogsErr
+func (s *metricsStore) ListNodeMetricsPartitions(context.Context) ([]string, error) {
+	return []string{s.partition}, s.err
 }
 
-func (m *mockStoreWithPartitions) ListEventPartitions(ctx context.Context) ([]string, error) {
-	return m.eventPartitions, m.listEventsErr
+func (s *metricsStore) Pool() *pgxpool.Pool { return &pgxpool.Pool{} }
+
+func TestWorkerKeepsCurrentMetricsPartition(t *testing.T) {
+	s := &metricsStore{partition: "ploy.node_metrics_2999_01"}
+	w, err := New(Options{Store: s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 }
 
-func (m *mockStoreWithPartitions) ListArtifactBundlePartitions(ctx context.Context) ([]string, error) {
-	return m.artifactBundlePartitions, m.listArtifactsErr
-}
-
-func (m *mockStoreWithPartitions) ListNodeMetricsPartitions(ctx context.Context) ([]string, error) {
-	return m.nodeMetricsPartitions, m.listMetricsErr
-}
-
-func (m *mockStoreWithPartitions) Pool() *pgxpool.Pool {
-	return m.pool
+func TestWorkerReportsMetricsListingFailure(t *testing.T) {
+	s := &metricsStore{err: errors.New("list failed")}
+	w, err := New(Options{Store: s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Run(context.Background()); !errors.Is(err, s.err) {
+		t.Fatalf("Run() error = %v, want %v", err, s.err)
+	}
 }

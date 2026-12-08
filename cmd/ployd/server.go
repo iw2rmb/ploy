@@ -55,13 +55,12 @@ func run(ctx context.Context, cfg config.Config, st store.Store, authorizer *aut
 
 	// Initialize TTL worker.
 	var ttlWorker *ttlworker.Worker
-	if st != nil {
+	if st != nil && cfg.Scheduler.DropPartitions {
 		ttlWorker, err = ttlworker.New(ttlworker.Options{
-			Store:          st,
-			TTL:            cfg.Scheduler.TTL,
-			Interval:       cfg.Scheduler.TTLInterval,
-			Logger:         slog.Default(),
-			DropPartitions: cfg.Scheduler.DropPartitions,
+			Store:    st,
+			TTL:      cfg.Scheduler.TTL,
+			Interval: cfg.Scheduler.TTLInterval,
+			Logger:   slog.Default(),
 		})
 		if err != nil {
 			return fmt.Errorf("create ttl worker: %w", err)
