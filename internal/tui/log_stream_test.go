@@ -11,32 +11,34 @@ import (
 )
 
 func TestJobLogFromBackfillThroughCompletion(t *testing.T) {
+	const backfill = `{"kind":"step_started","step":{"flow":"main","index":0,"type":"shell","status":"running"}}`
+	const output = `{"kind":"step_output","step":{"flow":"main","index":0,"type":"shell"},"stream":"stderr","summary":"command failed","detail":"build error"}`
 	live := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/jobs/job-1/logs" || r.Header.Get("Accept") != "text/event-stream" {
 			t.Errorf("unexpected request %s %s", r.URL.Path, r.Header.Get("Accept"))
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, "event: log\ndata: {\"stream\":\"stdout\",\"line\":\"first\"}\n\n")
+		fmt.Fprintf(w, "event: log\ndata: {\"stream\":\"stdout\",\"line\":%q}\n\n", backfill)
 		w.(http.Flusher).Flush()
 		select {
 		case <-r.Context().Done():
 			return
 		case <-live:
 		}
-		fmt.Fprint(w, "event: log\ndata: {\"stream\":\"stderr\",\"line\":\"second\"}\n\nevent: retention\ndata: {}\n\nevent: done\ndata: {}\n\n")
+		fmt.Fprintf(w, "event: log\ndata: {\"stream\":\"stdout\",\"line\":%q}\n\nevent: retention\ndata: {}\n\nevent: done\ndata: {}\n\n", output)
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
 	sub, open := openJobLog(t.Context(), server.Client(), base, "job-1")
 	defer sub.cancel()
 	msg := open().(jobLogMsg)
-	if msg.sub != sub || msg.done || len(msg.records) != 1 || msg.records[0].Line != "first" {
+	if msg.sub != sub || msg.done || len(msg.records) != 1 || msg.records[0].Line != backfill {
 		t.Fatalf("backfill: %+v", msg)
 	}
 	close(live)
 	msg = sub.next().(jobLogMsg)
-	if len(msg.records) != 1 || msg.records[0].Stream != "stderr" || msg.records[0].Line != "second" {
+	if len(msg.records) != 1 || msg.records[0].Stream != "stdout" || msg.records[0].Line != output {
 		t.Fatalf("live output: %+v", msg)
 	}
 	if !msg.done {

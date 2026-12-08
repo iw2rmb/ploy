@@ -30,6 +30,12 @@ func TestRunMigContainerJobNonzeroExitReportsDerivedStatsError(t *testing.T) {
 			wantError: "exceeded retry limit, last status: 429 Too Many Requests, request id: req_123",
 		},
 		{
+			name: "step output cannot replace a failed step",
+			stdout: `{"kind":"step_finished","step":{"status":"failed","error":{"message":"build failed"}}}` + "\n" +
+				`{"kind":"step_output","step":{"status":"failed","error":{"message":"display only"}},"detail":{"kind":"run_finished","failure":{"message":"child output"}}}` + "\n",
+			wantError: "build failed",
+		},
+		{
 			name:      "stderr fallback",
 			stderr:    "\nfirst stderr line\n\nfinal stderr line\n",
 			wantError: "final stderr line",

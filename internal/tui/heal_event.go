@@ -10,20 +10,28 @@ type healEvent struct {
 	timestamp string
 	headline  string
 	prompt    string
+	detail    string
+	stream    string
 }
 
 func decodeHealEvent(line string) (healEvent, bool) {
 	var wire struct {
-		Kind    string
-		At      string
-		RunID   string `json:"run_id"`
-		Status  string
-		Failure struct{ Message string }
-		Step    *struct {
+		Kind           string
+		At             string
+		RunID          string `json:"run_id"`
+		Status         string
+		ExecutionLabel string `json:"execution_label"`
+		Stream         string
+		Summary        string
+		Detail         json.RawMessage
+		Part, Parts    int
+		Failure        struct{ Message string }
+		Step           *struct {
 			Flow       string
 			Index      int
 			Type       string
 			Status     string
+			ExitCode   *int `json:"exit_code"`
 			Error      struct{ Message string }
 			Descriptor struct {
 				Primary      string   `json:"primary_text"`
@@ -41,6 +49,30 @@ func decodeHealEvent(line string) (healEvent, bool) {
 	case "run_started", "run_resumed", "run_finished":
 		event.headline = strings.TrimSpace(strings.Join([]string{wire.Kind, wire.RunID, wire.Status}, " "))
 		failure = wire.Failure.Message
+	case "step_output":
+		if wire.Step == nil || wire.Step.Type == "" || len(wire.Detail) == 0 {
+			return healEvent{}, false
+		}
+		label := fmt.Sprintf("%s[%d] %s", wire.Step.Flow, wire.Step.Index, wire.Step.Type)
+		if wire.ExecutionLabel != "" {
+			label += " " + wire.ExecutionLabel
+		}
+		if wire.Summary != "" {
+			event.headline = label + " " + wire.Summary
+		}
+		detail := string(wire.Detail)
+		if wire.Detail[0] == '"' {
+			if err := json.Unmarshal(wire.Detail, &detail); err != nil {
+				return healEvent{}, false
+			}
+		}
+		if wire.Parts > 0 {
+			label += fmt.Sprintf(" [%d/%d]", wire.Part, wire.Parts)
+		} else if wire.Part > 0 {
+			label += fmt.Sprintf(" [%d]", wire.Part)
+		}
+		event.stream = wire.Stream
+		event.detail = label + " " + detail
 	case "step_started", "step_finished":
 		step := wire.Step
 		if step == nil || step.Type == "" {
@@ -48,8 +80,12 @@ func decodeHealEvent(line string) (healEvent, bool) {
 		}
 		event.headline = fmt.Sprintf("%s[%d] %s %s", step.Flow, step.Index, step.Type, step.Status)
 		summary := step.Descriptor.Primary
-		if wire.Kind == "step_finished" && len(step.Descriptor.FinalSummary) > 0 {
-			summary = strings.Join(step.Descriptor.FinalSummary, " ")
+		if wire.Kind == "step_finished" {
+			if step.ExitCode != nil {
+				summary = fmt.Sprintf("exit %d", *step.ExitCode)
+			} else if len(step.Descriptor.FinalSummary) > 0 {
+				summary = strings.Join(step.Descriptor.FinalSummary, " ")
+			}
 		}
 		if summary != "" {
 			event.headline += " " + summary

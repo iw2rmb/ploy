@@ -45,10 +45,15 @@ func amataFailureMessageFromStdout(stdoutPath string) string {
 		if err := json.Unmarshal(bytes.TrimSpace(scanner.Bytes()), &event); err != nil {
 			continue
 		}
-		if kind, _ := event["kind"].(string); kind == "run_finished" {
+		kind, _ := event["kind"].(string)
+		if kind == "run_finished" {
 			if msg := errorMessageFromFailureMap(asStringMap(event["failure"])); msg != "" {
 				return msg
 			}
+			continue
+		}
+		if kind != "step_finished" {
+			continue
 		}
 		stepPayload := asStringMap(event["step"])
 		if stepPayload == nil {

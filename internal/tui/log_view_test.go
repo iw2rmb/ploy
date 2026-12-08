@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	domainapi "github.com/iw2rmb/ploy/internal/domain/api"
 	domaintypes "github.com/iw2rmb/ploy/internal/domain/types"
@@ -63,8 +64,8 @@ func TestJobsShowsLogBesideHighlightedPostGate(t *testing.T) {
 		}
 	}
 	m.jobList = m.jobList.Select(1)
-	if strings.Contains(m.View().Content, "LOG") {
-		t.Fatal("mig shows LOG")
+	if !strings.Contains(m.View().Content, "LOG") {
+		t.Fatal("mig log missing")
 	}
 }
 
@@ -89,5 +90,56 @@ func TestHighlightedHealingJobRendersAmataStepsAndMarkdown(t *testing.T) {
 		if !strings.Contains(output, want) {
 			t.Fatalf("missing %q in %s", want, output)
 		}
+	}
+}
+
+// Both views use the same live subscription and keep their tails independently.
+func TestMigrationLogTogglesBetweenProgressAndDetails(t *testing.T) {
+	m := InitialModel(t.Context(), nil, nil)
+	m.screen = ScreenJobsList
+	m.windowWidth, m.windowHeight = 160, 20
+	m.applyWindowSize()
+	m.jobList = m.jobList.SetJobs([]domainapi.JobListItem{
+		{JobID: "migrate", JobType: domaintypes.JobTypeMig, DisplayName: "rewrite"},
+		{JobID: "next", JobType: domaintypes.JobTypeMig},
+	})
+	m.syncJobLog()
+	sub := m.jobLog.sub
+	defer sub.cancel()
+	m.applyJobLog(jobLogMsg{sub: sub, records: []logstream.LogRecord{
+		{Line: `{"kind":"step_output","step":{"flow":"main","index":1,"type":"codex"},"at":"2026-11-25T08:14:32Z","execution_label":"a01","stream":"stdout","summary":"dotnet build","detail":{"type":"command","command":"dotnet build"}}`},
+		{Line: `{"kind":"step_output","step":{"flow":"main","index":2,"type":"shell"},"execution_label":"a02","stream":"stderr","part":2,"parts":2,"detail":"build diagnostics"}`},
+	}})
+	render := func() string { return ansi.Strip(m.View().Content) }
+	if got := render(); !strings.Contains(got, "v details") || !strings.Contains(got, "08:14:32 main[1] codex a01 dotnet build") || strings.Contains(got, "diagnostics") {
+		t.Fatalf("summary view = %s", got)
+	}
+	toggle := tea.KeyPressMsg{Code: 'v', Text: "v"}
+	next, _ := m.Update(toggle)
+	m = next.(model)
+	if got := render(); !strings.Contains(got, "v summary") || !strings.Contains(got, `{"type":"command","command":"dotnet build"}`) || !strings.Contains(got, "a02 [2/2] build diagnostics") {
+		t.Fatalf("detail view = %s", got)
+	}
+	if m.jobLog.sub != sub || m.jobLog.detailLines[1].Stream != "stderr" {
+		t.Fatal("detail toggle changed subscription or lost stderr")
+	}
+	detailLine := logstream.LogRecord{Line: `{"kind":"step_output","step":{"flow":"main","index":2,"type":"shell"},"stream":"stdout","detail":"more output"}`}
+	burst := make([]logstream.LogRecord, 1025)
+	for i := range burst {
+		burst[i] = detailLine
+	}
+	m.applyJobLog(jobLogMsg{sub: sub, records: burst})
+	next, _ = m.Update(toggle)
+	m = next.(model)
+	if len(m.jobLog.detailLines) != 1024 || m.jobLog.showDetails || !strings.Contains(render(), "dotnet build") {
+		t.Fatal("toggle did not restore summary")
+	}
+	next, _ = m.Update(toggle)
+	m = next.(model)
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m = next.(model)
+	defer m.jobLog.sub.cancel()
+	if m.jobLog.showDetails || m.jobLog.sub.jobID != "next" || len(m.jobLog.detailLines) != 0 {
+		t.Fatal("new job retained previous details")
 	}
 }

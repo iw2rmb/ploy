@@ -16,6 +16,8 @@ import (
 
 var quitKey = key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit"))
 
+var logDetailsKey = key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "details"))
+
 func InitialModel(ctx context.Context, client *http.Client, baseURL *url.URL) model {
 	ploy := newPloyList("PLOY", buildPloyItems(false, "", nil))
 	ploy.SetFilteringEnabled(false)
@@ -66,6 +68,10 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if m.settingFilter() || (msg.String() == "esc" && m.isFiltered()) {
 			return m.updateActiveList(msg)
+		}
+		if key.Matches(msg, logDetailsKey) && m.canToggleLogDetails() {
+			m.jobLog.showDetails = !m.jobLog.showDetails
+			return m, nil
 		}
 		switch msg.String() {
 		case "enter":

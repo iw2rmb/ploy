@@ -98,11 +98,14 @@ Seconds remain visible, including `0s`.
 
 ## Job log
 
-The LOG panel follows the highlighted `pre_gate`, `post_gate`, or `healing` job in global and run-scoped JOBS.
+The LOG panel follows the highlighted `pre_gate`, `post_gate`, or `mig` job in global and run-scoped JOBS.
 It shows the latest output with UTC timestamps. Stderr timestamps appear red.
 Wrapped lines align under the output.
 
-For `healing`, LOG shows Amata run and step transitions. Agent prompts use Markdown formatting.
+For migration jobs, LOG shows Amata run and step transitions, activity summaries, and ordinary job output.
+Press `v` to see the underlying step output. Press `v` again to return to the summary.
+Long records show their part number in the detail view. Selecting another job opens its summary.
+Agent prompts from older Amata logs use Markdown formatting.
 LOG renders reasoning lines with a `| ` prefix when the job stream supplies them.
 
 ## Users

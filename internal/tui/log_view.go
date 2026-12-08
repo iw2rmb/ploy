@@ -14,19 +14,30 @@ var stderrTimeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 
 func (m model) renderJobLog(width int) string {
 	styles := m.rootList.Styles
-	title := styles.TitleBar.Render(styles.Title.UnsetBackground().UnsetForeground().Render("LOG"))
+	label := "LOG"
+	entries := m.jobLog.lines
+	if m.canToggleLogDetails() {
+		help := logDetailsKey.Help()
+		action := help.Desc
+		if m.jobLog.showDetails {
+			entries = m.jobLog.detailLines
+			action = "summary"
+		}
+		label += "  " + help.Key + " " + action
+	}
+	title := styles.TitleBar.Render(styles.Title.UnsetBackground().UnsetForeground().Render(ansi.Truncate(label, width, "")))
 	available := m.windowHeight - lipgloss.Height(title)
 	var rows []string
 	if m.jobLog.err != nil {
 		rows = strings.Split(ansi.Hardwrap(plainLogText(m.jobLog.err.Error()), width, true), "\n")
 		slices.Reverse(rows)
-	} else if m.jobLog.done && len(m.jobLog.lines) == 0 {
+	} else if m.jobLog.done && len(entries) == 0 {
 		rows = []string{"No output"}
 	}
 
 	// Wrap from the tail so rendering cost depends on the visible records.
-	for i := len(m.jobLog.lines) - 1; i >= 0 && len(rows) < available; i-- {
-		lines := m.jobLog.lines[i].render(width)
+	for i := len(entries) - 1; i >= 0 && len(rows) < available; i-- {
+		lines := entries[i].render(width)
 		slices.Reverse(lines)
 		rows = append(rows, lines...)
 	}

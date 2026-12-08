@@ -9,10 +9,12 @@ import (
 )
 
 type jobLogState struct {
-	sub   *jobLogSubscription
-	lines []jobLogEntry
-	done  bool
-	err   error
+	sub         *jobLogSubscription
+	lines       []jobLogEntry
+	detailLines []jobLogEntry
+	showDetails bool
+	done        bool
+	err         error
 }
 
 func (m model) highlightedLogJob() domaintypes.JobID {
@@ -24,12 +26,8 @@ func (m model) highlightedLogJob() domaintypes.JobID {
 		return ""
 	}
 	switch job.JobType {
-	case domaintypes.JobTypePreGate, domaintypes.JobTypePostGate:
+	case domaintypes.JobTypePreGate, domaintypes.JobTypePostGate, domaintypes.JobTypeMig:
 		return job.JobID
-	case domaintypes.JobTypeMig:
-		if job.DisplayName == "healing" {
-			return job.JobID
-		}
 	}
 	return ""
 }
@@ -58,6 +56,7 @@ func (m *model) applyJobLog(msg jobLogMsg) tea.Cmd {
 	job, _ := m.jobList.SelectedJob()
 	for _, record := range msg.records {
 		entry := jobLogEntry{LogRecord: record}
+		var detail string
 		if job.JobType == domaintypes.JobTypeMig {
 			if event, ok := decodeHealEvent(record.Line); ok {
 				entry.Line = event.headline
@@ -65,25 +64,49 @@ func (m *model) applyJobLog(msg jobLogMsg) tea.Cmd {
 					entry.Timestamp = event.timestamp
 				}
 				entry.markdown = event.prompt
+				detail = event.detail
+				if event.stream != "" {
+					entry.Stream = event.stream
+				}
 			} else if reasoning, ok := strings.CutPrefix(record.Line, "| "); ok {
 				entry.Line = ""
 				entry.markdown = reasoning
 				entry.reasoning = true
 			}
 		}
-		m.jobLog.lines = append(m.jobLog.lines, entry)
+		if detail == "" || entry.Line != "" {
+			m.jobLog.lines = append(m.jobLog.lines, entry)
+		}
+		if job.JobType == domaintypes.JobTypeMig {
+			if detail != "" {
+				entry.Line = detail
+			}
+			m.jobLog.detailLines = append(m.jobLog.detailLines, entry)
+		}
 	}
-	// Each record consumes at least one row. Reserve extra rows for terminal resizes.
-	if drop := len(m.jobLog.lines) - max(1024, m.windowHeight); drop > 0 {
-		clear(m.jobLog.lines[:drop])
-		m.jobLog.lines = m.jobLog.lines[drop:]
-	}
+	// Keep detail-only traffic from evicting the latest progress summaries.
+	limit := max(1024, m.windowHeight)
+	m.jobLog.lines = logTail(m.jobLog.lines, limit)
+	m.jobLog.detailLines = logTail(m.jobLog.detailLines, limit)
 	m.jobLog.done = msg.done || msg.err != nil
 	m.jobLog.err = msg.err
 	if m.jobLog.done {
 		return nil
 	}
 	return msg.sub.next
+}
+
+func logTail(entries []jobLogEntry, limit int) []jobLogEntry {
+	if drop := len(entries) - limit; drop > 0 {
+		clear(entries[:drop])
+		return entries[drop:]
+	}
+	return entries
+}
+
+func (m model) canToggleLogDetails() bool {
+	job, ok := m.jobList.SelectedJob()
+	return ok && job.JobType == domaintypes.JobTypeMig && m.jobsVisible()
 }
 
 func jobLogRestarted(previous, current domaintypes.JobStatus) bool {

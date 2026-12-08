@@ -48,8 +48,8 @@ func TestLogFollowsHighlightedJobAcrossRefreshAndNavigation(t *testing.T) {
 			}
 			update(tea.KeyPressMsg{Code: tea.KeyDown})
 			update(tea.KeyPressMsg{Code: tea.KeyDown})
-			if m.jobLog.sub != nil {
-				t.Fatal("mig retained post_gate log")
+			if m.jobLog.sub == nil || m.jobLog.sub.jobID != "mig" {
+				t.Fatal("missing mig log")
 			}
 		})
 	}
