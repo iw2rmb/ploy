@@ -16,6 +16,7 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/iw2rmb/ploy/internal/cli/common"
 	"github.com/iw2rmb/ploy/internal/cli/stream"
 	domaintypes "github.com/iw2rmb/ploy/internal/domain/types"
 	migsapi "github.com/iw2rmb/ploy/internal/migs/api"
@@ -247,7 +248,7 @@ func (c FollowRunCommand) coordinate(
 	defer pollTicker.Stop()
 
 	jobStreamClient := stream.Client{
-		HTTPClient: c.Client,
+		HTTPClient: common.CloneForStream(c.Client),
 		MaxRetries: -1,
 		Logger:     slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{})),
 	}
