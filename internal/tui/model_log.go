@@ -1,17 +1,18 @@
 package tui
 
 import (
-	"strings"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/iw2rmb/ploy/internal/cli/logs"
 	domaintypes "github.com/iw2rmb/ploy/internal/domain/types"
-	logstream "github.com/iw2rmb/ploy/internal/stream"
 )
 
 type jobLogState struct {
 	sub         *jobLogSubscription
-	lines       []jobLogEntry
-	detailLines []jobLogEntry
+	formatter   logs.Formatter
+	lines       []logs.Entry
+	detailLines []logs.Entry
 	showDetails bool
 	done        bool
 	err         error
@@ -54,34 +55,19 @@ func (m *model) applyJobLog(msg jobLogMsg) tea.Cmd {
 		return nil
 	}
 	job, _ := m.jobList.SelectedJob()
+	migration := job.JobType == domaintypes.JobTypeMig
 	for _, record := range msg.records {
-		entry := jobLogEntry{LogRecord: record}
-		var detail string
-		if job.JobType == domaintypes.JobTypeMig {
-			if event, ok := decodeHealEvent(record.Line); ok {
-				entry.Line = event.headline
-				if event.timestamp != "" {
-					entry.Timestamp = event.timestamp
-				}
-				entry.markdown = event.prompt
-				detail = event.detail
-				if event.stream != "" {
-					entry.Stream = event.stream
-				}
-			} else if reasoning, ok := strings.CutPrefix(record.Line, "| "); ok {
-				entry.Line = ""
-				entry.markdown = reasoning
-				entry.reasoning = true
-			}
+		update := m.jobLog.formatter.Apply(record, migration)
+		if update.HasRemovals() {
+			remove := func(entry logs.Entry) bool { return update.Removes(&entry) }
+			m.jobLog.lines = slices.DeleteFunc(m.jobLog.lines, remove)
+			m.jobLog.detailLines = slices.DeleteFunc(m.jobLog.detailLines, remove)
 		}
-		if detail == "" || entry.Line != "" {
-			m.jobLog.lines = append(m.jobLog.lines, entry)
+		if update.Summary != nil {
+			m.jobLog.lines = append(m.jobLog.lines, *update.Summary)
 		}
-		if job.JobType == domaintypes.JobTypeMig {
-			if detail != "" {
-				entry.Line = detail
-			}
-			m.jobLog.detailLines = append(m.jobLog.detailLines, entry)
+		if migration {
+			m.jobLog.detailLines = append(m.jobLog.detailLines, update.Detail)
 		}
 	}
 	// Keep detail-only traffic from evicting the latest progress summaries.
@@ -91,12 +77,13 @@ func (m *model) applyJobLog(msg jobLogMsg) tea.Cmd {
 	m.jobLog.done = msg.done || msg.err != nil
 	m.jobLog.err = msg.err
 	if m.jobLog.done {
+		m.jobLog.formatter = logs.Formatter{}
 		return nil
 	}
 	return msg.sub.next
 }
 
-func logTail(entries []jobLogEntry, limit int) []jobLogEntry {
+func logTail(entries []logs.Entry, limit int) []logs.Entry {
 	if drop := len(entries) - limit; drop > 0 {
 		clear(entries[:drop])
 		return entries[drop:]
@@ -115,12 +102,4 @@ func jobLogRestarted(previous, current domaintypes.JobStatus) bool {
 		return current == domaintypes.JobStatusRunning || current == domaintypes.JobStatusQueued || current == domaintypes.JobStatusCreated
 	}
 	return false
-}
-
-type jobLogEntry struct {
-	logstream.LogRecord
-	markdown    string
-	reasoning   bool
-	renderWidth int
-	rendered    string
 }

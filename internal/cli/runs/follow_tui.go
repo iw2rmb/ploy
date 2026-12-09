@@ -17,6 +17,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/iw2rmb/ploy/internal/cli/common"
+	"github.com/iw2rmb/ploy/internal/cli/logs"
 	"github.com/iw2rmb/ploy/internal/cli/stream"
 	domaintypes "github.com/iw2rmb/ploy/internal/domain/types"
 	migsapi "github.com/iw2rmb/ploy/internal/migs/api"
@@ -282,30 +283,15 @@ func (c FollowRunCommand) coordinate(
 	defer stopAllTrackers()
 
 	previews := make(map[domaintypes.JobID]RunJobIOPreview)
-	appendPreview := func(jobID domaintypes.JobID, streamName, line string) {
-		trimmed := strings.TrimRight(line, "\r\n")
-		if strings.TrimSpace(trimmed) == "" {
-			return
-		}
+	appendPreview := func(jobID domaintypes.JobID, update logs.Update) {
 		trackerMu.Lock()
 		current := previews[jobID]
-		switch normalizeStatus(streamName) {
-		case "stderr":
-			current.Stderr = append(current.Stderr, trimmed)
-			if len(current.Stderr) > 3 {
-				current.Stderr = current.Stderr[len(current.Stderr)-3:]
-			}
-		default:
-			current.Stdout = append(current.Stdout, trimmed)
-			if len(current.Stdout) > 3 {
-				current.Stdout = current.Stdout[len(current.Stdout)-3:]
-			}
-		}
+		current.apply(update)
 		previews[jobID] = current
 		trackerMu.Unlock()
 		program.Send(followJobPreviewMsg{jobID: jobID, preview: current})
 	}
-	startJobTracker := func(jobID domaintypes.JobID) {
+	startJobTracker := func(jobID domaintypes.JobID, migration bool) {
 		trackerMu.Lock()
 		if _, exists := jobTrackers[jobID]; exists {
 			trackerMu.Unlock()
@@ -317,15 +303,16 @@ func (c FollowRunCommand) coordinate(
 
 		endpoint := strings.TrimRight(c.BaseURL.String(), "/") + "/v1/jobs/" + jobID.String() + "/logs"
 		go func() {
+			var formatter logs.Formatter
 			// Polling stays authoritative; preview stream failures are non-fatal.
 			_ = jobStreamClient.Stream(jobCtx, endpoint, func(evt stream.Event) error {
 				switch normalizeStatus(evt.Type) {
 				case "", "log":
 					var rec logstream.LogRecord
-					if err := json.Unmarshal(evt.Data, &rec); err != nil {
+					if err := json.Unmarshal(evt.Data, &rec); err != nil || strings.TrimSpace(rec.Line) == "" {
 						return nil
 					}
-					appendPreview(jobID, rec.Stream, rec.Line)
+					appendPreview(jobID, formatter.Apply(rec, migration))
 					return nil
 				case "done", "complete", "completed":
 					return stream.ErrDone
@@ -337,27 +324,25 @@ func (c FollowRunCommand) coordinate(
 		}()
 	}
 	reconcileTrackers := func(report RunStatusReport) {
-		statusByJob := make(map[domaintypes.JobID]string)
 		for _, repo := range report.Repos {
 			for _, job := range repo.Jobs {
 				if job.JobID.IsZero() {
 					continue
 				}
-				statusByJob[job.JobID] = normalizeStatus(job.Status.String())
-			}
-		}
-		for jobID, status := range statusByJob {
-			if isRunningStatus(status) {
-				startJobTracker(jobID)
-				continue
-			}
-			stopTracker(jobID)
-			trackerMu.Lock()
-			_, hadPreview := previews[jobID]
-			delete(previews, jobID)
-			trackerMu.Unlock()
-			if hadPreview {
-				program.Send(followJobPreviewMsg{jobID: jobID, clearRow: true})
+
+				jobID := job.JobID
+				if isRunningStatus(job.Status.String()) {
+					startJobTracker(jobID, job.JobType == domaintypes.JobTypeMig)
+					continue
+				}
+				stopTracker(jobID)
+				trackerMu.Lock()
+				_, hadPreview := previews[jobID]
+				delete(previews, jobID)
+				trackerMu.Unlock()
+				if hadPreview {
+					program.Send(followJobPreviewMsg{jobID: jobID, clearRow: true})
+				}
 			}
 		}
 	}

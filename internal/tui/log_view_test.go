@@ -2,36 +2,23 @@ package tui
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/iw2rmb/ploy/internal/cli/logs"
 	domainapi "github.com/iw2rmb/ploy/internal/domain/api"
 	domaintypes "github.com/iw2rmb/ploy/internal/domain/types"
 	"github.com/iw2rmb/ploy/internal/stream"
 )
-
-// The timestamp appears once and only stderr timestamps have color.
-func TestLogRecordWrapsUnderTimestamp(t *testing.T) {
-	rec := jobLogEntry{LogRecord: logstream.LogRecord{Timestamp: "2026-11-27T12:30:00+03:00", Stream: "stderr", Line: "red\x1b[31m!\x1b[m\n  尾123\a"}}
-	want := []string{stderrTimeStyle.Render("09:30:00") + " red!", "           尾", "         123"}
-	if got := rec.render(13); !slices.Equal(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-	rec.Stream = "stdout"
-	if got := rec.render(13)[0]; got != "09:30:00 red!" {
-		t.Fatalf("stdout = %q", got)
-	}
-}
 
 // Equal timestamps keep separate records and the panel keeps the latest rows.
 func TestLogPanelShowsLatestOutputAndTerminalState(t *testing.T) {
 	m := InitialModel(t.Context(), nil, nil)
 	m.windowHeight = 4
 	for _, line := range []string{"old", "first", "second"} {
-		m.jobLog.lines = append(m.jobLog.lines, jobLogEntry{LogRecord: logstream.LogRecord{Timestamp: "2026-11-27T09:30:00Z", Line: line}})
+		m.jobLog.lines = append(m.jobLog.lines, logs.Entry{LogRecord: logstream.LogRecord{Timestamp: "2026-11-27T09:30:00Z", Line: line}})
 	}
 	rendered := ansi.Strip(m.renderJobLog(32))
 	if strings.Contains(rendered, "old") || !strings.HasSuffix(rendered, "09:30:00 first\n09:30:00 second") {
@@ -55,7 +42,7 @@ func TestJobsShowsLogBesideHighlightedPostGate(t *testing.T) {
 	m.applyWindowSize()
 	m.rootList.Select(jobsIndex)
 	m.jobList = m.jobList.SetJobs([]domainapi.JobListItem{{JobID: "gate", JobType: domaintypes.JobTypePostGate}, {JobID: "mig", JobType: domaintypes.JobTypeMig}})
-	m.jobLog.lines = []jobLogEntry{{LogRecord: logstream.LogRecord{Timestamp: "2026-11-27T09:30:00Z", Line: "build output"}}}
+	m.jobLog.lines = []logs.Entry{{LogRecord: logstream.LogRecord{Timestamp: "2026-11-27T09:30:00Z", Line: "build output"}}}
 	for _, screen := range []Screen{ScreenPloyList, ScreenJobsList} {
 		m.screen = screen
 		rendered := ansi.Strip(m.View().Content)
@@ -107,7 +94,7 @@ func TestMigrationLogTogglesBetweenProgressAndDetails(t *testing.T) {
 	sub := m.jobLog.sub
 	defer sub.cancel()
 	m.applyJobLog(jobLogMsg{sub: sub, records: []logstream.LogRecord{
-		{Line: `{"kind":"step_output","step":{"flow":"main","index":1,"type":"codex"},"at":"2026-11-25T08:14:32Z","execution_label":"a01","stream":"stdout","summary":"dotnet build","detail":{"type":"command","command":"dotnet build"}}`},
+		{Line: `{"kind":"step_output","step":{"flow":"main","index":1,"type":"codex"},"at":"2026-11-25T08:14:32Z","execution_label":"a01","stream":"stdout","summary":"**dotnet build**","detail":{"type":"command","command":"dotnet build"}}`},
 		{Line: `{"kind":"step_output","step":{"flow":"main","index":2,"type":"shell"},"execution_label":"a02","stream":"stderr","part":2,"parts":2,"detail":"build diagnostics"}`},
 	}})
 	render := func() string { return ansi.Strip(m.View().Content) }
@@ -141,5 +128,29 @@ func TestMigrationLogTogglesBetweenProgressAndDetails(t *testing.T) {
 	defer m.jobLog.sub.cancel()
 	if m.jobLog.showDetails || m.jobLog.sub.jobID != "next" || len(m.jobLog.detailLines) != 0 {
 		t.Fatal("new job retained previous details")
+	}
+}
+
+// A completion removes the visible start across batches and follows intervening output.
+func TestMigrationLogCompletionReplacesStartedItem(t *testing.T) {
+	m := InitialModel(t.Context(), nil, nil)
+	m.jobList = m.jobList.SetJobs([]domainapi.JobListItem{{JobID: "job", JobType: domaintypes.JobTypeMig}})
+	sub := &jobLogSubscription{}
+	m.jobLog.sub = sub
+	const start = `{"kind":"step_output","step":{"flow":"main","index":1,"type":"codex"},"execution_label":"seq-1","summary":"starting","detail":{"type":"item.started","item":{"id":"a","type":"command_execution","command":"pwd","status":"in_progress"}}}`
+	const done = `{"kind":"step_output","step":{"flow":"main","index":1,"type":"codex"},"execution_label":"seq-1","summary":"finished","detail":{"type":"item.completed","item":{"id":"a","type":"command_execution","command":"pwd","aggregated_output":"/work"}}}`
+	m.applyJobLog(jobLogMsg{sub: sub, records: []logstream.LogRecord{{Line: start}, {Line: "intervening"}}})
+	if len(m.jobLog.detailLines) != 2 || !strings.Contains(strings.Join(m.jobLog.detailLines[0].Render(80), "\n"), "in_progress") {
+		t.Fatal("missing live item.started")
+	}
+	m.applyJobLog(jobLogMsg{sub: sub, done: true, records: []logstream.LogRecord{{Line: done}}})
+	for _, entries := range [][]logs.Entry{m.jobLog.lines, m.jobLog.detailLines} {
+		if len(entries) != 2 || entries[0].Line != "intervening" {
+			t.Fatalf("unexpected retained entries: %v", entries)
+		}
+	}
+	got := strings.Join(m.jobLog.detailLines[1].Render(80), "\n")
+	if !strings.HasSuffix(ansi.Strip(got), "main[1] codex seq-1 command_execution\n         pwd\n         /work") {
+		t.Fatalf("completion: %q", got)
 	}
 }

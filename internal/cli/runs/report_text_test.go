@@ -2,12 +2,18 @@ package runs
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/iw2rmb/ploy/internal/cli/logs"
 	domaintypes "github.com/iw2rmb/ploy/internal/domain/types"
+	logstream "github.com/iw2rmb/ploy/internal/stream"
 	"github.com/iw2rmb/ploy/internal/testutil/assertx"
 )
 
@@ -788,8 +794,8 @@ func TestRenderRunStatusReportTextIOPreviewModes(t *testing.T) {
 			contains: []string{
 				"STD[O]UT",
 				"STD[E]RR",
-				strings.Repeat("o", 77) + "...",
-				colorizeErrorText("warning line") + "\n\n",
+				strings.Repeat("o", 68) + "...",
+				"warning line" + "\n\n",
 			},
 			notContain: []string{"\n     first\n", "\n     warning line\n"},
 		},
@@ -812,12 +818,12 @@ func TestRenderRunStatusReportTextIOPreviewModes(t *testing.T) {
 				ExpandStderr: true,
 			},
 			contains: []string{
-				"\n     two\n",
-				"\n     " + strings.Repeat("z", 80) + "\n",
-				"\n     " + strings.Repeat("z", 10) + "\n",
-				"\n     tail\n",
-				colorizeErrorText("err-one"),
-				colorizeErrorText("err-two"),
+				"\n     12:00:21 two\n",
+				"\n     12:00:21 " + strings.Repeat("z", 71) + "\n",
+				"\n              " + strings.Repeat("z", 19) + "\n",
+				"\n     12:00:21 tail\n",
+				"err-one",
+				"err-two",
 			},
 			notContain: []string{"STD[O]UT tail", "STD[E]RR err-two"},
 		},
@@ -887,17 +893,17 @@ func TestRenderRunStatusReportTextIOPreviewModes(t *testing.T) {
 				ExpandStderr: false,
 			},
 			contains: []string{
-				"\n     " + strings.Repeat("a", 80) + "\n",
-				"\n     " + strings.Repeat("b", 80) + "\n",
-				"\n     " + strings.Repeat("c", 80) + "\n",
+				"\n     12:00:21 " + strings.Repeat("a", 71) + "\n",
+				"\n              " + strings.Repeat("b", 71) + "\n",
+				"\n              " + strings.Repeat("c", 71) + "\n",
 				"\n     ... +2 rows\n",
-				"\n     " + strings.Repeat("f", 80) + "\n",
-				"\n     " + strings.Repeat("g", 80) + "\n",
-				"\n     " + strings.Repeat("h", 80) + "\n",
+				"\n              " + strings.Repeat("f", 71) + "\n",
+				"\n              " + strings.Repeat("g", 71) + "\n",
+				"\n              " + strings.Repeat("h", 71) + "\n",
 			},
 			notContain: []string{
-				"\n     " + strings.Repeat("d", 80) + "\n",
-				"\n     " + strings.Repeat("e", 80) + "\n",
+				"\n              " + strings.Repeat("d", 71) + "\n",
+				"\n              " + strings.Repeat("e", 71) + "\n",
 			},
 		},
 	}
@@ -912,51 +918,36 @@ func TestRenderRunStatusReportTextIOPreviewModes(t *testing.T) {
 			switch tc.name {
 			case "running expanded":
 				opts.JobIOPreviews = map[domaintypes.JobID]RunJobIOPreview{
-					jobID: {
-						Stdout: []string{"one", "two", strings.Repeat("z", 90), "tail"},
-						Stderr: []string{"err-one", "err-two"},
-					},
+					jobID: previewFixture([]string{"one", "two", strings.Repeat("z", 90), "tail"}, []string{"err-one", "err-two"}),
 				}
 			case "failed hides preview":
 				opts.JobIOPreviews = map[domaintypes.JobID]RunJobIOPreview{
-					jobID: {
-						Stdout: []string{
-							"__preview_stdout_line_1__",
-							"__preview_stdout_line_2__",
-							"__preview_stdout_line_3__",
-						},
-						Stderr: []string{"__preview_stderr_line_1__"},
-					},
+					jobID: previewFixture([]string{
+						"__preview_stdout_line_1__",
+						"__preview_stdout_line_2__",
+						"__preview_stdout_line_3__",
+					}, []string{"__preview_stderr_line_1__"}),
 				}
 			case "success hides preview even when expand flags are set":
 				opts.JobIOPreviews = map[domaintypes.JobID]RunJobIOPreview{
-					jobID: {
-						Stdout: []string{"should not render"},
-						Stderr: []string{"should not render"},
-					},
+					jobID: previewFixture([]string{"should not render"}, []string{"should not render"}),
 				}
 			case "running collapsed":
 				opts.JobIOPreviews = map[domaintypes.JobID]RunJobIOPreview{
-					jobID: {
-						Stdout: []string{"first", strings.Repeat("o", 95)},
-						Stderr: []string{"warning line"},
-					},
+					jobID: previewFixture([]string{"first", strings.Repeat("o", 95)}, []string{"warning line"}),
 				}
 			case "running expanded collapses overly wrapped line":
 				opts.JobIOPreviews = map[domaintypes.JobID]RunJobIOPreview{
-					jobID: {
-						Stdout: []string{
-							strings.Repeat("a", 80) +
-								strings.Repeat("b", 80) +
-								strings.Repeat("c", 80) +
-								strings.Repeat("d", 80) +
-								strings.Repeat("e", 80) +
-								strings.Repeat("f", 80) +
-								strings.Repeat("g", 80) +
-								strings.Repeat("h", 80),
-						},
-						Stderr: []string{"warning line"},
-					},
+					jobID: previewFixture([]string{
+						strings.Repeat("a", 71) +
+							strings.Repeat("b", 71) +
+							strings.Repeat("c", 71) +
+							strings.Repeat("d", 71) +
+							strings.Repeat("e", 71) +
+							strings.Repeat("f", 71) +
+							strings.Repeat("g", 71) +
+							strings.Repeat("h", 71),
+					}, []string{"warning line"}),
 				}
 			}
 
@@ -1078,7 +1069,7 @@ func TestRenderRunStatusSnapshotText_NormalizesFollowOnlyOptions(t *testing.T) {
 		LiveDurations:      true,
 		SpinnerFrame:       4,
 		JobIOPreviews: map[domaintypes.JobID]RunJobIOPreview{
-			runningJobID: {Stdout: []string{"preview"}},
+			runningJobID: previewFixture([]string{"preview"}, nil),
 		},
 		ExpandStdout: true,
 		ExpandStderr: true,
@@ -1132,4 +1123,118 @@ func TestRenderRunStatusReportTextCreatedJobDurationKeepsStepAdjacent(t *testing
 	out := stripCSI(renderText(t, report, TextRenderOptions{EnableOSC8: false}))
 	assertx.Contains(t, out, "-  post_gate")
 	assertx.NotContains(t, out, "-          post_gate")
+}
+
+func previewFixture(stdout, stderr []string) RunJobIOPreview {
+	var p RunJobIOPreview
+	var f logs.Formatter
+	for name, lines := range map[string][]string{"stdout": stdout, "stderr": stderr} {
+		for _, line := range lines {
+			p.apply(f.Apply(logstream.LogRecord{Timestamp: "2026-12-09T12:00:21Z", Stream: name, Line: line}, true))
+		}
+	}
+	return p
+}
+
+// Detail-only migration output preserves the latest summary in its effective stream.
+func TestPreviewSeparatesMigrationSummaryAndDetails(t *testing.T) {
+	var p RunJobIOPreview
+	var f logs.Formatter
+	p.apply(f.Apply(logstream.LogRecord{Stream: "stdout", Line: `{"kind":"step_output","at":"2026-12-09T12:00:21Z","step":{"flow":"@switch:main:1:0","index":0,"type":"codex"},"stream":"stderr","execution_label":"seq-000007-a01","summary":"**Analyzing gaps**","detail":"first detail"}`}, true))
+	for _, text := range []string{"second", "third", "fourth"} {
+		p.apply(f.Apply(logstream.LogRecord{Stream: "stdout", Line: `{"kind":"step_output","step":{"type":"codex"},"stream":"stderr","detail":"` + text + `"}`}, true))
+	}
+	collapsed := ansi.Strip(strings.Join(renderStreamPreviewLines(p, false, false), "\n"))
+	if !strings.Contains(collapsed, "STD[O]UT (none yet)") || !strings.Contains(collapsed, "STD[E]RR 12:00:21 @switch:main:1:0[0] codex seq-000007-a01 Analyzing gaps") {
+		t.Fatalf("collapsed preview: %q", collapsed)
+	}
+	expanded := ansi.Strip(strings.Join(renderStreamPreviewLines(p, false, true), "\n"))
+	for _, detail := range []string{"second", "third", "fourth"} {
+		if !strings.Contains(expanded, detail) {
+			t.Fatalf("missing %s: %q", detail, expanded)
+		}
+	}
+	if strings.Contains(expanded, "first detail") || strings.Contains(expanded, "Analyzing gaps") {
+		t.Fatalf("expanded preview: %q", expanded)
+	}
+}
+
+// Seven display rows fit without a cut.
+func TestPreviewPreservesSevenRows(t *testing.T) {
+	p := previewFixture([]string{strings.Repeat("x", 71*7)}, nil)
+	expanded := strings.Join(renderStreamPreviewLines(p, true, false), "\n")
+	if strings.Contains(expanded, "... +") || strings.Count(expanded, strings.Repeat("x", 71)) != 7 {
+		t.Fatalf("expanded preview: %q", expanded)
+	}
+}
+
+// A summaryless completion replaces its start and restores the preceding summary.
+func TestPreviewCompletedCommandReplacesStartedItem(t *testing.T) {
+	var preview RunJobIOPreview
+	var f logs.Formatter
+	add := func(line string) {
+		preview.apply(f.Apply(logstream.LogRecord{Stream: "stdout", Line: line}, true))
+	}
+	add("baseline")
+	add(`{"kind":"step_output","step":{"flow":"main","index":1,"type":"codex"},"stream":"stdout","summary":"temporary","detail":{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"make","status":"in_progress"}}}`)
+	before := preview
+	add(`{"kind":"step_output","step":{"flow":"main","index":1,"type":"codex"},"stream":"stdout","detail":{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"make","aggregated_output":"build succeeded"}}}`)
+	collapsed := ansi.Strip(strings.Join(renderStreamPreviewLines(preview, false, false), "\n"))
+	if strings.Contains(collapsed, "temporary") || !strings.Contains(collapsed, "baseline") {
+		t.Fatalf("collapsed: %q", collapsed)
+	}
+	expanded := ansi.Strip(strings.Join(renderStreamPreviewLines(preview, true, false), "\n"))
+	if strings.Contains(expanded, "in_progress") || strings.Contains(expanded, "item.completed") || strings.Count(expanded, "command_execution") != 1 || !strings.Contains(expanded, "build succeeded") {
+		t.Fatalf("expanded: %q", expanded)
+	}
+	if !strings.Contains(ansi.Strip(strings.Join(renderStreamPreviewLines(before, false, false), "\n")), "temporary") {
+		t.Fatal("previous preview was modified")
+	}
+}
+
+// Earlier output returns to the expanded preview when a multipart item becomes one entry.
+func TestPreviewCompletedFragmentsRetainPreviousDetails(t *testing.T) {
+	var preview RunJobIOPreview
+	var f logs.Formatter
+	add := func(line string) {
+		preview.apply(f.Apply(logstream.LogRecord{Stream: "stdout", Line: line}, true))
+	}
+	add("first output")
+	add("second output")
+	parts := []string{`{"type":"item.completed",`, `"item":{"type":"command_execution",`, `"command":"make",`, `"aggregated_output":"build succeeded"}}`}
+	for i, part := range parts {
+		numParts := 0
+		if i+1 == len(parts) {
+			numParts = len(parts)
+		}
+		b, err := json.Marshal(part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		add(fmt.Sprintf(`{"kind":"step_output","step":{"flow":"main","index":1,"type":"codex"},"stream":"stdout","part":%d,"parts":%d,"detail":%s}`, i+1, numParts, b))
+	}
+	got := ansi.Strip(strings.Join(renderStreamPreviewLines(preview, true, false), "\n"))
+	for _, want := range []string{"first output", "second output", "build succeeded"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %s: %q", want, got)
+		}
+	}
+	if strings.Contains(got, "item.completed") {
+		t.Fatalf("fragments remain: %q", got)
+	}
+}
+
+// The expanded preview counts the file-change header and each rendered change row.
+func TestFileChangePreviewRowCut(t *testing.T) {
+	var changes []string
+	for i := 1; i <= 7; i++ {
+		changes = append(changes, fmt.Sprintf(`{"kind":"add","path":"/workspace/f%d"}`, i))
+	}
+	line := `{"kind":"step_output","step":{"type":"codex"},"detail":{"type":"item.completed","item":{"type":"file_change","changes":[` + strings.Join(changes, ",") + `]}}}`
+	p := previewFixture([]string{line}, nil)
+	got := ansi.Strip(strings.Join(renderStreamPreviewLines(p, true, false), "\n"))
+	want := "file_change\n              A ./f1\n              A ./f2\n     ... +2 rows\n              A ./f5\n              A ./f6\n              A ./f7"
+	if !strings.Contains(got, want) {
+		t.Fatalf("expanded preview: %q", got)
+	}
 }

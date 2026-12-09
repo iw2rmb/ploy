@@ -1,4 +1,4 @@
-package tui
+package logs
 
 import (
 	"encoding/json"
@@ -7,11 +7,22 @@ import (
 )
 
 type healEvent struct {
-	timestamp string
-	headline  string
-	prompt    string
-	detail    string
-	stream    string
+	fileChangeRows           string
+	timestamp                string
+	headline                 string
+	prompt                   string
+	summary                  string
+	detail                   string
+	stream                   string
+	detailMarkdown           string
+	commandStart, commandEnd int
+	codex                    bool
+	flow, execution          string
+	index                    int
+	part, parts              int
+	fragment                 string
+	itemID, itemEvent        string
+	label                    string
 }
 
 func decodeHealEvent(line string) (healEvent, bool) {
@@ -58,12 +69,22 @@ func decodeHealEvent(line string) (healEvent, bool) {
 			label += " " + wire.ExecutionLabel
 		}
 		if wire.Summary != "" {
-			event.headline = label + " " + wire.Summary
+			event.headline = label
+			event.summary = wire.Summary
 		}
 		detail := string(wire.Detail)
 		if wire.Detail[0] == '"' {
 			if err := json.Unmarshal(wire.Detail, &detail); err != nil {
 				return healEvent{}, false
+			}
+		}
+		if wire.Step.Type == "codex" {
+			event.codex = true
+			event.flow, event.index, event.execution = wire.Step.Flow, wire.Step.Index, wire.ExecutionLabel
+			event.label = label
+			event.part, event.parts = wire.Part, wire.Parts
+			if event.part > 0 {
+				event.fragment = detail
 			}
 		}
 		if wire.Parts > 0 {
@@ -73,6 +94,9 @@ func decodeHealEvent(line string) (healEvent, bool) {
 		}
 		event.stream = wire.Stream
 		event.detail = label + " " + detail
+		if event.codex && event.part == 0 && wire.Detail[0] == '{' {
+			event.setCodexItem(wire.Detail)
+		}
 	case "step_started", "step_finished":
 		step := wire.Step
 		if step == nil || step.Type == "" {
@@ -104,4 +128,43 @@ func decodeHealEvent(line string) (healEvent, bool) {
 		event.headline += "\n" + failure
 	}
 	return event, true
+}
+
+func (e *healEvent) setCodexItem(raw []byte) bool {
+	var payload struct {
+		Type string
+		Item struct {
+			Changes                         []fileChange
+			ID, Type, Command, Status, Text string
+			Output                          string `json:"aggregated_output"`
+		}
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil || payload.Item.Type == "" {
+		return false
+	}
+	if payload.Type != "item.started" && payload.Type != "item.completed" {
+		return false
+	}
+	item := payload.Item
+	e.itemID, e.itemEvent = item.ID, payload.Type
+	header := e.label + " " + item.Type
+	switch item.Type {
+	case "command_execution":
+		e.commandStart = len(header) + 1
+		e.commandEnd = e.commandStart + len(item.Command)
+		body := item.Output
+		if payload.Type == "item.started" {
+			body = item.Status
+		}
+		e.detail = header + "\n" + item.Command + "\n" + body
+	case "file_change":
+		e.detail = header
+		e.fileChangeRows = renderFileChanges(item.Changes)
+	case "reasoning":
+		e.detail = header
+		e.detailMarkdown = item.Text
+	default:
+		e.detail = e.label + " " + string(raw)
+	}
+	return true
 }

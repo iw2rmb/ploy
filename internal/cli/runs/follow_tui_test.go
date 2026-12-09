@@ -98,11 +98,8 @@ func TestFollowModelAppliesAndClearsPreviewRows(t *testing.T) {
 	jobID := domaintypes.NewJobID()
 	model := newFollowModel(TextRenderOptions{}, true)
 	next, _ := model.Update(followJobPreviewMsg{
-		jobID: jobID,
-		preview: RunJobIOPreview{
-			Stdout: []string{"line"},
-			Stderr: []string{"err"},
-		},
+		jobID:   jobID,
+		preview: previewFixture([]string{"line"}, []string{"err"}),
 	})
 	updated := next.(followModel)
 	if len(updated.jobIOPreviews) != 1 {
@@ -387,7 +384,7 @@ func TestWriteFinalStatusSnapshot_UsesStatusRenderer(t *testing.T) {
 				LiveDurations:      true,
 				SpinnerFrame:       3,
 				JobIOPreviews: map[domaintypes.JobID]RunJobIOPreview{
-					report.Repos[0].Jobs[0].JobID: {Stdout: []string{"preview"}},
+					report.Repos[0].Jobs[0].JobID: previewFixture([]string{"preview"}, nil),
 				},
 				ExpandStdout: true,
 			}

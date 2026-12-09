@@ -4,13 +4,15 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
+	"github.com/iw2rmb/ploy/internal/cli/logs"
 	domaintypes "github.com/iw2rmb/ploy/internal/domain/types"
 )
 
@@ -31,8 +33,59 @@ type TextRenderOptions struct {
 
 // RunJobIOPreview contains bounded stdout/stderr previews for a single job.
 type RunJobIOPreview struct {
-	Stdout []string
-	Stderr []string
+	stdout streamPreview
+	stderr streamPreview
+}
+
+const previewDepth = 3
+
+type streamPreview struct {
+	summaries []*logs.Entry
+	details   []*logs.Entry
+}
+
+// Retain three permanent and three provisional entries so a completed item can
+// replace many fragments without evicting the preceding permanent entries.
+func previewTail(entries []*logs.Entry, update logs.Update, next *logs.Entry) []*logs.Entry {
+	if next == nil && !update.HasRemovals() {
+		return entries
+	}
+	tail := slices.Clone(entries)
+	if update.HasRemovals() {
+		tail = slices.DeleteFunc(tail, update.Removes)
+	}
+	if next == nil {
+		return tail
+	}
+	count := 0
+	for i := len(tail) - 1; i >= 0; i-- {
+		if tail[i].Replaceable() == next.Replaceable() {
+			count++
+			if count == previewDepth {
+				tail = slices.Delete(tail, i, i+1)
+				break
+			}
+		}
+	}
+	return append(tail, next)
+}
+
+func (p *RunJobIOPreview) apply(update logs.Update) {
+	target := &p.stdout
+	if normalizeStatus(update.Detail.Stream) == "stderr" {
+		target = &p.stderr
+	}
+	for _, stream := range []*streamPreview{&p.stdout, &p.stderr} {
+		var summary, detail *logs.Entry
+		if stream == target {
+			summary, detail = update.Summary, &update.Detail
+		}
+		if summary != nil && !summary.Replaceable() {
+			stream.summaries = nil
+		}
+		stream.summaries = previewTail(stream.summaries, update, summary)
+		stream.details = previewTail(stream.details, update, detail)
+	}
 }
 
 // RenderRunStatusReportText renders a one-shot, follow-style run snapshot.
@@ -403,84 +456,39 @@ func runIsWaiting(repo RunEntry) bool {
 }
 
 func renderStreamPreviewLines(preview RunJobIOPreview, expandStdout, expandStderr bool) []string {
-	const (
-		collapsedWidth = 80
-		expandedWidth  = 80
-		labelIndent    = "    "
-		lineIndent     = "     "
-	)
-
-	stdoutLast := placeholderLastLine(preview.Stdout)
-	stderrLast := placeholderLastLine(preview.Stderr)
-	stdoutLabel := renderStreamPreviewLabel("STD[O]UT")
-	stderrLabel := renderStreamPreviewLabel("STD[E]RR")
-
+	const width = 80
 	lines := []string{""}
-	if expandStdout {
-		lines = append(lines, labelIndent+stdoutLabel)
-	} else {
-		lines = append(lines, labelIndent+stdoutLabel+" "+truncateRunesWithEllipsis(stdoutLast, collapsedWidth))
-	}
-	if expandStdout {
-		lines = append(lines, "")
-		for _, line := range expandedPreviewLines(preview.Stdout, expandedWidth) {
-			lines = append(lines, lineIndent+line)
+	appendStream := func(label string, stream streamPreview, expanded bool) {
+		header := "    " + colorizeNeutralText(label)
+		if !expanded {
+			summary := "(none yet)"
+			if n := len(stream.summaries); n > 0 {
+				rows := stream.summaries[n-1].Render(width)
+				summary = rows[0]
+				if len(rows) > 1 {
+					summary = ansi.Truncate(summary+"...", width, "...")
+				}
+			}
+			lines = append(lines, header+" "+summary)
+			return
+		}
+		lines = append(lines, header, "")
+		if len(stream.details) == 0 {
+			lines = append(lines, "     (none yet)")
+		}
+		for _, entry := range stream.details[max(0, len(stream.details)-previewDepth):] {
+			for _, row := range collapsedWrappedPreviewRows(entry.Render(width)) {
+				lines = append(lines, "     "+row)
+			}
 		}
 		lines = append(lines, "")
 	}
-
-	stderrCollapsed := truncateRunesWithEllipsis(stderrLast, collapsedWidth)
-	if expandStderr {
-		lines = append(lines, labelIndent+stderrLabel)
-	} else {
-		lines = append(lines, labelIndent+stderrLabel+" "+colorizeErrorText(stderrCollapsed))
-		lines = append(lines, "")
-	}
-	if expandStderr {
-		lines = append(lines, "")
-		for _, line := range expandedPreviewLines(preview.Stderr, expandedWidth) {
-			lines = append(lines, lineIndent+colorizeErrorText(line))
-		}
+	appendStream("STD[O]UT", preview.stdout, expandStdout)
+	appendStream("STD[E]RR", preview.stderr, expandStderr)
+	if !expandStderr {
 		lines = append(lines, "")
 	}
 	return lines
-}
-
-func renderStreamPreviewLabel(label string) string {
-	return colorizeNeutralText(label)
-}
-
-func placeholderLastLine(lines []string) string {
-	if len(lines) == 0 {
-		return "(none yet)"
-	}
-	last := strings.TrimSpace(lines[len(lines)-1])
-	if last == "" {
-		return "(none yet)"
-	}
-	return last
-}
-
-func expandedPreviewLines(lines []string, width int) []string {
-	if len(lines) == 0 {
-		return []string{"(none yet)"}
-	}
-	var out []string
-	start := 0
-	if len(lines) > 3 {
-		start = len(lines) - 3
-	}
-	for _, line := range lines[start:] {
-		trimmed := strings.TrimRight(line, "\r\n")
-		if strings.TrimSpace(trimmed) == "" {
-			trimmed = "(none yet)"
-		}
-		out = append(out, collapsedWrappedPreviewRows(wrapRunesFixed(trimmed, width))...)
-	}
-	if len(out) == 0 {
-		return []string{"(none yet)"}
-	}
-	return out
 }
 
 func collapsedWrappedPreviewRows(rows []string) []string {
@@ -494,24 +502,6 @@ func collapsedWrappedPreviewRows(rows []string) []string {
 	out = append(out, fmt.Sprintf("... +%d rows", hidden))
 	out = append(out, rows[len(rows)-3:]...)
 	return out
-}
-
-func truncateRunesWithEllipsis(value string, width int) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return ""
-	}
-	if width <= 0 {
-		return ""
-	}
-	if utf8.RuneCountInString(value) <= width {
-		return value
-	}
-	if width <= 3 {
-		return strings.Repeat(".", width)
-	}
-	runes := []rune(value)
-	return string(runes[:width-3]) + "..."
 }
 
 func wrapRunesFixed(value string, width int) []string {

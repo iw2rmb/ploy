@@ -1,4 +1,4 @@
-package tui
+package logs
 
 import (
 	"strings"

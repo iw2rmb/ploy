@@ -1,4 +1,4 @@
-package tui
+package logs
 
 import (
 	"strings"
@@ -21,7 +21,7 @@ func renderLogMarkdown(source string, width int, reasoning bool) string {
 	style.Document.Margin = nil
 	style.Document.BlockPrefix, style.Document.BlockSuffix = "", ""
 	renderer, err := glamour.NewTermRenderer(glamour.WithStyles(style), glamour.WithWordWrap(bodyWidth), glamour.WithPreservedNewLines())
-	body := plainLogText(source)
+	body := PlainText(source)
 	if err == nil {
 		if rendered, err := renderer.Render(body); err == nil {
 			body = logMarkdownStyles(rendered)
@@ -35,7 +35,9 @@ func renderLogMarkdown(source string, width int, reasoning bool) string {
 		lines = lines[:len(lines)-1]
 	}
 	for i := range lines {
-		lines[i] = prefix + ansi.Truncate(lines[i], bodyWidth, "")
+		// Glamour pads each row to the render width, including inline summaries.
+		contentWidth := ansi.StringWidth(strings.TrimRight(ansi.Strip(lines[i]), " "))
+		lines[i] = prefix + ansi.Truncate(lines[i], min(contentWidth, bodyWidth), "")
 	}
 	return strings.Join(lines, "\n")
 }
