@@ -46,10 +46,12 @@ func createTestEventsServiceWithStore(st store.Store) (*events.Service, error) {
 	})
 }
 
-// flushRecorder adapts httptest.ResponseRecorder to also implement http.Flusher.
+// flushRecorder supports streaming handlers in recorder-based tests.
 type flushRecorder struct{ *httptest.ResponseRecorder }
 
 func (f *flushRecorder) Flush() {}
+
+func (f *flushRecorder) SetWriteDeadline(time.Time) error { return nil }
 
 // validSpecBody returns a canonical spec map for test request bodies.
 func validSpecBody() map[string]any {

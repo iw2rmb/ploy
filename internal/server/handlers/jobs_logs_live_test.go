@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,6 +14,46 @@ import (
 	"github.com/iw2rmb/ploy/internal/store"
 	logstream "github.com/iw2rmb/ploy/internal/stream"
 )
+
+// A quiet job log stream must deliver completion after the server write timeout.
+func TestGetJobLogsHandler_DeliversDoneAfterWriteTimeout(t *testing.T) {
+	t.Parallel()
+	runID := domaintypes.NewRunID()
+	jobID := domaintypes.NewJobID()
+	st := &handlerStore{}
+	st.getJob.val = store.Job{ID: jobID, RunID: runID, Status: domaintypes.JobStatusRunning}
+	st.getRun.val = store.Run{ID: runID, Status: domaintypes.RunStatusRunning}
+	eventsService, err := createTestEventsServiceWithStore(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/jobs/{job_id}/logs", getJobLogsHandler(st, bsmock.New(), eventsService))
+	server := httptest.NewUnstartedServer(mux)
+	server.Config.WriteTimeout = 100 * time.Millisecond
+	server.Start()
+	defer server.Close()
+
+	client := server.Client()
+	client.Timeout = 5 * time.Second
+	resp, err := client.Get(server.URL + "/v1/jobs/" + jobID.String() + "/logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	time.Sleep(2 * server.Config.WriteTimeout)
+	if err := eventsService.Hub().PublishJobStatus(t.Context(), jobID, logstream.Status{Status: "completed"}); err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read job log after write timeout: %v", err)
+	}
+	if !strings.Contains(string(body), "event: done") {
+		t.Fatalf("missing done event: %s", body)
+	}
+}
 
 // TestGetJobLogsHandler_ResumeWithLastEventID verifies that GET /v1/jobs/{job_id}/logs
 // with Last-Event-ID resumes from the given cursor, skipping earlier events.

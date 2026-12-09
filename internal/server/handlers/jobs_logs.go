@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/iw2rmb/ploy/internal/blobstore"
 	domainapi "github.com/iw2rmb/ploy/internal/domain/api"
@@ -48,6 +49,12 @@ func getJobLogsHandler(st store.Store, bs blobstore.Store, eventsService *events
 		if err := hub.EnsureJob(job.ID); err != nil {
 			slog.Error("ensure job stream failed", "job_id", jobID.String(), "err", err)
 			writeHTTPError(w, http.StatusBadRequest, "invalid job id")
+			return
+		}
+
+		// A job can produce log events after the server-wide write deadline.
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil {
+			writeHTTPError(w, http.StatusInternalServerError, "failed to clear response deadline")
 			return
 		}
 
