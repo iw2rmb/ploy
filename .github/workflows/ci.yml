@@ -206,7 +206,7 @@ jobs:
           COSIGN_YES: "true"
         run: |
           cosign generate-key-pair
-          cosign sign-blob --key cosign.key --output-signature repo.sbom.json.sig repo.sbom.json
+          ./tools/sign-blob.sh --key cosign.key --output-signature repo.sbom.json.sig repo.sbom.json
       - name: Upload SBOM artifacts
         uses: actions/upload-artifact@v4
         with:

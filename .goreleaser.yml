@@ -217,12 +217,11 @@ sboms:
       - "{{ .ArtifactName }}.sbom.json"
 
 signs:
-  - cmd: cosign
+  - cmd: ./tools/sign-blob.sh
     env:
       - COSIGN_EXPERIMENTAL=1
     certificate: '${artifact}.pem'
     args:
-      - sign-blob
       - '--output-certificate=${certificate}'
       - '--output-signature=${signature}'
       - '${artifact}'

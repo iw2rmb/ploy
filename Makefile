@@ -97,7 +97,7 @@ sign-binaries: verify-version ## Sign dist binaries with cosign (keyless or key-
 		exit 1; \
 	fi
 	@mkdir -p $(BUILD_DIR)/signatures
-	@for bin in "$(BUILD_DIR)/ploy" "$(BUILD_DIR)/ployd" "$(BUILD_DIR)/ployd-linux" "$(BUILD_DIR)/ployd-node" "$(BUILD_DIR)/ployd-node-linux" $(BUILD_DIR)/ployd-linux-* $(BUILD_DIR)/ployd-node-linux-*; do \
+	@set -e; for bin in "$(BUILD_DIR)/ploy" "$(BUILD_DIR)/ployd" "$(BUILD_DIR)/ployd-linux" "$(BUILD_DIR)/ployd-node" "$(BUILD_DIR)/ployd-node-linux" $(BUILD_DIR)/ployd-linux-* $(BUILD_DIR)/ployd-node-linux-*; do \
 		if [ ! -f "$$bin" ]; then \
 			continue; \
 		fi; \
@@ -108,7 +108,7 @@ sign-binaries: verify-version ## Sign dist binaries with cosign (keyless or key-
 		else \
 			shasum -a 256 "$$bin" > "$${prefix}.sha256"; \
 		fi; \
-		COSIGN_YES=true cosign sign-blob --yes \
+		COSIGN_YES=true ./tools/sign-blob.sh --yes \
 			--output-signature "$${prefix}.sig" \
 			--output-certificate "$${prefix}.pem" \
 			"$$bin"; \
