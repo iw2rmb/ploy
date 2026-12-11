@@ -10,7 +10,7 @@ permissions:
   id-token: write
 
 env:
-  GO_VERSION: "1.27.4"
+  GO_VERSION: "1.27.5"
 
 jobs:
   # Run basic checks before releasing
