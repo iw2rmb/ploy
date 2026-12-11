@@ -100,7 +100,7 @@ func (q *Queries) GetLatestRunByMigAndRepoStatus(ctx context.Context, arg GetLat
 
 const getRun = `-- name: GetRun :one
 SELECT id, wave_id, mig_id, spec_id, repo_id, repo_base_ref, source_commit_sha, repo_sha0,
-       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats
+       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats, build_dir
 FROM runs
 WHERE id = $1
 `
@@ -125,13 +125,14 @@ func (q *Queries) GetRun(ctx context.Context, id types.RunID) (Run, error) {
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Stats,
+		&i.BuildDir,
 	)
 	return i, err
 }
 
 const getRunForUpdate = `-- name: GetRunForUpdate :one
 SELECT id, wave_id, mig_id, spec_id, repo_id, repo_base_ref, source_commit_sha, repo_sha0,
-       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats
+       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats, build_dir
 FROM runs
 WHERE id = $1
 FOR UPDATE
@@ -157,6 +158,7 @@ func (q *Queries) GetRunForUpdate(ctx context.Context, id types.RunID) (Run, err
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Stats,
+		&i.BuildDir,
 	)
 	return i, err
 }
@@ -167,6 +169,7 @@ SELECT
   runs.repo_id,
   runs.repo_base_ref,
   runs.source_commit_sha,
+  runs.build_dir,
   repos.url AS repo_url,
   runs.stats
 FROM runs
@@ -179,6 +182,7 @@ type GetRunSnapshotMetadataRow struct {
 	RepoID          types.RepoID `json:"repo_id"`
 	RepoBaseRef     string       `json:"repo_base_ref"`
 	SourceCommitSha string       `json:"source_commit_sha"`
+	BuildDir        string       `json:"build_dir"`
 	RepoUrl         string       `json:"repo_url"`
 	Stats           []byte       `json:"stats"`
 }
@@ -191,6 +195,7 @@ func (q *Queries) GetRunSnapshotMetadata(ctx context.Context, id types.RunID) (G
 		&i.RepoID,
 		&i.RepoBaseRef,
 		&i.SourceCommitSha,
+		&i.BuildDir,
 		&i.RepoUrl,
 		&i.Stats,
 	)
@@ -199,7 +204,7 @@ func (q *Queries) GetRunSnapshotMetadata(ctx context.Context, id types.RunID) (G
 
 const getRunWithMetadataForUpdate = `-- name: GetRunWithMetadataForUpdate :one
 SELECT
-  runs.id, runs.wave_id, runs.mig_id, runs.spec_id, runs.repo_id, runs.repo_base_ref, runs.source_commit_sha, runs.repo_sha0, runs.created_by, runs.status, runs.attempt, runs.last_error, runs.created_at, runs.started_at, runs.finished_at, runs.stats,
+  runs.id, runs.wave_id, runs.mig_id, runs.spec_id, runs.repo_id, runs.repo_base_ref, runs.source_commit_sha, runs.repo_sha0, runs.created_by, runs.status, runs.attempt, runs.last_error, runs.created_at, runs.started_at, runs.finished_at, runs.stats, runs.build_dir,
   repos.url AS repo_url,
   specs.name AS spec_name,
   COALESCE(specs.source->>'domain', '')::text AS spec_source_domain,
@@ -239,6 +244,7 @@ func (q *Queries) GetRunWithMetadataForUpdate(ctx context.Context, id types.RunI
 		&i.Run.StartedAt,
 		&i.Run.FinishedAt,
 		&i.Run.Stats,
+		&i.Run.BuildDir,
 		&i.RepoUrl,
 		&i.SpecName,
 		&i.SpecSourceDomain,
@@ -302,7 +308,7 @@ func (q *Queries) ListFailedRepoIDsByMig(ctx context.Context, migID types.MigID)
 
 const listRuns = `-- name: ListRuns :many
 SELECT id, wave_id, mig_id, spec_id, repo_id, repo_base_ref, source_commit_sha, repo_sha0,
-       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats
+       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats, build_dir
 FROM runs
 ORDER BY created_at DESC, id DESC
 LIMIT $1 OFFSET $2
@@ -339,6 +345,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Stats,
+			&i.BuildDir,
 		); err != nil {
 			return nil, err
 		}
@@ -352,7 +359,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 
 const listRunsByWave = `-- name: ListRunsByWave :many
 SELECT id, wave_id, mig_id, spec_id, repo_id, repo_base_ref, source_commit_sha, repo_sha0,
-       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats
+       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats, build_dir
 FROM runs
 WHERE wave_id = $1
 ORDER BY created_at ASC, id ASC
@@ -384,6 +391,7 @@ func (q *Queries) ListRunsByWave(ctx context.Context, waveID types.WaveID) ([]Ru
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Stats,
+			&i.BuildDir,
 		); err != nil {
 			return nil, err
 		}
@@ -459,7 +467,7 @@ func (q *Queries) ListRunsForRepo(ctx context.Context, arg ListRunsForRepoParams
 
 const listRunsWithMetadata = `-- name: ListRunsWithMetadata :many
 SELECT
-  runs.id, runs.wave_id, runs.mig_id, runs.spec_id, runs.repo_id, runs.repo_base_ref, runs.source_commit_sha, runs.repo_sha0, runs.created_by, runs.status, runs.attempt, runs.last_error, runs.created_at, runs.started_at, runs.finished_at, runs.stats,
+  runs.id, runs.wave_id, runs.mig_id, runs.spec_id, runs.repo_id, runs.repo_base_ref, runs.source_commit_sha, runs.repo_sha0, runs.created_by, runs.status, runs.attempt, runs.last_error, runs.created_at, runs.started_at, runs.finished_at, runs.stats, runs.build_dir,
   repos.url AS repo_url,
   specs.name AS spec_name,
   COALESCE(specs.source->>'domain', '')::text AS spec_source_domain,
@@ -524,6 +532,7 @@ func (q *Queries) ListRunsWithMetadata(ctx context.Context, arg ListRunsWithMeta
 			&i.Run.StartedAt,
 			&i.Run.FinishedAt,
 			&i.Run.Stats,
+			&i.Run.BuildDir,
 			&i.RepoUrl,
 			&i.SpecName,
 			&i.SpecSourceDomain,
@@ -542,7 +551,7 @@ func (q *Queries) ListRunsWithMetadata(ctx context.Context, arg ListRunsWithMeta
 const listRunsWithURLByWave = `-- name: ListRunsWithURLByWave :many
 SELECT runs.id, runs.wave_id, runs.mig_id, runs.spec_id, runs.repo_id, runs.repo_base_ref,
        runs.source_commit_sha, runs.repo_sha0, runs.created_by, runs.status, runs.attempt,
-       runs.last_error, runs.created_at, runs.started_at, runs.finished_at, runs.stats,
+       runs.last_error, runs.created_at, runs.started_at, runs.finished_at, runs.stats, runs.build_dir,
        repos.url AS repo_url
 FROM runs
 JOIN repos ON repos.id = runs.repo_id
@@ -567,6 +576,7 @@ type ListRunsWithURLByWaveRow struct {
 	StartedAt       pgtype.Timestamptz `json:"started_at"`
 	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
 	Stats           []byte             `json:"stats"`
+	BuildDir        string             `json:"build_dir"`
 	RepoUrl         string             `json:"repo_url"`
 }
 
@@ -596,6 +606,7 @@ func (q *Queries) ListRunsWithURLByWave(ctx context.Context, waveID types.WaveID
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Stats,
+			&i.BuildDir,
 			&i.RepoUrl,
 		); err != nil {
 			return nil, err
@@ -606,6 +617,25 @@ func (q *Queries) ListRunsWithURLByWave(ctx context.Context, waveID types.WaveID
 		return nil, err
 	}
 	return items, nil
+}
+
+const setRunBuildDir = `-- name: SetRunBuildDir :execrows
+UPDATE runs SET build_dir = $2
+WHERE id = $1 AND $2 <> '' AND (build_dir = $3::text OR build_dir = $2)
+`
+
+type SetRunBuildDirParams struct {
+	ID               types.RunID `json:"id"`
+	BuildDir         string      `json:"build_dir"`
+	ExpectedBuildDir string      `json:"expected_build_dir"`
+}
+
+func (q *Queries) SetRunBuildDir(ctx context.Context, arg SetRunBuildDirParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setRunBuildDir, arg.ID, arg.BuildDir, arg.ExpectedBuildDir)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateRunError = `-- name: UpdateRunError :exec

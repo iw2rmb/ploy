@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -20,7 +21,7 @@ import (
 
 // addMigRepoHandler adds a repo to a mig's repo set.
 // Endpoint: POST /v1/migs/{mig_id}/repos
-// Request: {repo_url, base_ref}
+// Request: {repo_url, base_ref, build_dir?}
 // Response: 201 Created with repo details
 //
 // v1 contract:
@@ -30,10 +31,7 @@ import (
 func addMigRepoHandler(st store.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Parse request body with strict validation.
-		var req struct {
-			RepoURL domaintypes.RepoURL `json:"repo_url"`
-			BaseRef domaintypes.GitRef  `json:"base_ref"`
-		}
+		var req domainapi.AddMigRepoRequest
 		if err := decodeRequestJSON(w, r, &req, DefaultMaxBodySize); err != nil {
 			return
 		}
@@ -46,6 +44,10 @@ func addMigRepoHandler(st store.Store) http.HandlerFunc {
 			return
 		}
 
+		if err := domaintypes.ValidateBuildDir(req.BuildDir); err != nil {
+			writeHTTPError(w, http.StatusBadRequest, "%v", err)
+			return
+		}
 		// Verify mig exists and is not archived.
 		mig, ok := getMigByIDOrFail(w, r, st, "add mig repo")
 		if !ok {
@@ -60,10 +62,11 @@ func addMigRepoHandler(st store.Store) http.HandlerFunc {
 		// Create the mig_repo row.
 		repoID := domaintypes.NewMigRepoID()
 		repo, err := st.CreateMigRepo(r.Context(), store.CreateMigRepoParams{
-			ID:      repoID,
-			MigID:   migID,
-			Url:     normalizedURL,
-			BaseRef: req.BaseRef.String(),
+			ID:       repoID,
+			MigID:    migID,
+			Url:      normalizedURL,
+			BaseRef:  req.BaseRef.String(),
+			BuildDir: req.BuildDir,
 		})
 		if err != nil {
 			if isUniqueViolation(err) {
@@ -79,6 +82,7 @@ func addMigRepoHandler(st store.Store) http.HandlerFunc {
 			MigID:     repo.MigID,
 			RepoURL:   normalizedURL,
 			BaseRef:   repo.BaseRef,
+			BuildDir:  repo.BuildDir,
 			CreatedAt: repo.CreatedAt.Time,
 		})
 
@@ -119,6 +123,7 @@ func listMigReposHandler(st store.Store) http.HandlerFunc {
 				MigID:     repo.MigID,
 				RepoURL:   repoURL,
 				BaseRef:   repo.BaseRef,
+				BuildDir:  repo.BuildDir,
 				CreatedAt: repo.CreatedAt.Time,
 			})
 		}
@@ -186,7 +191,7 @@ func deleteMigRepoHandler(st store.Store) http.HandlerFunc {
 
 // bulkUpsertMigReposHandler bulk upserts repos for a mig from CSV.
 // Endpoint: POST /v1/migs/{mig_id}/repos/bulk
-// Request: Content-Type: text/csv; body is UTF-8 CSV with header row: repo_url,base_ref
+// Request: Content-Type: text/csv; body is UTF-8 CSV with header row: repo_url,base_ref[,build_dir]
 // Response: 200 OK with counts {created, updated, failed} and errors array
 //
 // v1 contract:
@@ -219,8 +224,7 @@ func bulkUpsertMigReposHandler(st store.Store) http.HandlerFunc {
 
 		// Parse CSV body.
 		reader := csv.NewReader(bufio.NewReader(r.Body))
-		reader.FieldsPerRecord = 2 // repo_url, base_ref
-		reader.LazyQuotes = false  // Strict CSV parsing
+		reader.LazyQuotes = false // Strict CSV parsing
 		reader.TrimLeadingSpace = false
 
 		// Collect results.
@@ -245,9 +249,11 @@ func bulkUpsertMigReposHandler(st store.Store) http.HandlerFunc {
 				}
 				headerRead = true
 				// Validate header row has expected columns.
-				if len(record) != 2 || strings.ToLower(strings.TrimSpace(record[0])) != "repo_url" ||
-					strings.ToLower(strings.TrimSpace(record[1])) != "base_ref" {
-					writeHTTPError(w, http.StatusBadRequest, "CSV header must be: repo_url,base_ref")
+				for i, col := range record {
+					record[i] = strings.ToLower(strings.TrimSpace(col))
+				}
+				if !slices.Equal(record, []string{"repo_url", "base_ref"}) && !slices.Equal(record, []string{"repo_url", "base_ref", "build_dir"}) {
+					writeHTTPError(w, http.StatusBadRequest, "CSV header must be: repo_url,base_ref[,build_dir]")
 					return
 				}
 				continue
@@ -263,6 +269,15 @@ func bulkUpsertMigReposHandler(st store.Store) http.HandlerFunc {
 			repoURL := strings.TrimSpace(record[0])
 			baseRef := strings.TrimSpace(record[1])
 
+			var buildDir string
+			if len(record) == 3 {
+				buildDir = record[2]
+			}
+			if err := domaintypes.ValidateBuildDir(buildDir); err != nil {
+				failed++
+				errs = append(errs, domainapi.MigRepoImportError{Line: lineNum, Message: err.Error()})
+				continue
+			}
 			// Validate UTF-8.
 			if !utf8.ValidString(repoURL) || !utf8.ValidString(baseRef) {
 				failed++
@@ -303,10 +318,11 @@ func bulkUpsertMigReposHandler(st store.Store) http.HandlerFunc {
 
 			// Upsert the repo.
 			_, err = st.UpsertMigRepo(r.Context(), store.UpsertMigRepoParams{
-				ID:      domaintypes.NewMigRepoID(), // Only used for insert
-				MigID:   migID,
-				Url:     normalizedURL,
-				BaseRef: baseRef,
+				ID:       domaintypes.NewMigRepoID(), // Only used for insert
+				MigID:    migID,
+				Url:      normalizedURL,
+				BaseRef:  baseRef,
+				BuildDir: buildDir,
 			})
 			if err != nil {
 				failed++

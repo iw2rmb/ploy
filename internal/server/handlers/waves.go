@@ -81,6 +81,7 @@ func listWaveRunsHandler(st store.Store) http.HandlerFunc {
 				SpecID:          run.SpecID,
 				RepoID:          run.RepoID,
 				RepoBaseRef:     run.RepoBaseRef,
+				BuildDir:        run.BuildDir,
 				SourceCommitSha: run.SourceCommitSha,
 				RepoSha0:        run.RepoSha0,
 				CreatedBy:       run.CreatedBy,

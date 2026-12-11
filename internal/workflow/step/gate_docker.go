@@ -14,6 +14,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -49,7 +50,7 @@ func (e *GateExecutor) Execute(ctx context.Context, spec *contracts.StepGateSpec
 	}
 	catalogPath := defaultCatalogFilePath()
 
-	plan, terminal := resolveGateExecutionPlan(ctx, workspace, spec, catalogPath)
+	plan, terminal := resolveGateExecutionPlan(ctx, filepath.Join(workspace, spec.BuildDir), spec, catalogPath)
 	if terminal != nil {
 		reportGateRuntimeImage(ctx, terminal.meta.RuntimeImage)
 		return terminal.meta, terminal.err
@@ -70,6 +71,7 @@ func (e *GateExecutor) Execute(ctx context.Context, spec *contracts.StepGateSpec
 	limitCPUMillis := parseInt64LimitEnv(gateLimitCPUEnv)
 	limitDisk, storageSizeOpt := parseBytesLimitEnv(gateLimitDiskEnv)
 	env := applyReservedJobEnv(spec.Envs, jobMounts, homeDir)
+	env["PLOY_BUILD_DIR"] = filepath.Join("/workspace", spec.BuildDir)
 	mounts = appendHostSocketMount(mounts, dockerHostSocketPathFromEnv(env))
 	if err := validateContainerMounts(mounts, nil); err != nil {
 		return nil, fmt.Errorf("validate build gate mounts: %w", err)
@@ -77,7 +79,7 @@ func (e *GateExecutor) Execute(ctx context.Context, spec *contracts.StepGateSpec
 
 	specC := ContainerSpec{
 		Image:            plan.image,
-		WorkingDir:       "/workspace",
+		WorkingDir:       env["PLOY_BUILD_DIR"],
 		Mounts:           mounts,
 		Env:              env,
 		Labels:           gateContainerLabels(ctx),

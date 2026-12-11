@@ -176,10 +176,11 @@ func TestV1SQLCQueries_MigRepos(t *testing.T) {
 	// Conflict path: provide a different id but same (mig_id, repo_url). ID must remain stable.
 	repoID2 := types.NewMigRepoID()
 	updated, err := db.UpsertMigRepo(ctx, UpsertMigRepoParams{
-		ID:      repoID2,
-		MigID:   mig.ID,
-		Url:     repoURL,
-		BaseRef: "trunk",
+		ID:       repoID2,
+		MigID:    mig.ID,
+		Url:      repoURL,
+		BaseRef:  "trunk",
+		BuildDir: "backend",
 	})
 	if err != nil {
 		t.Fatalf("UpsertMigRepo(update) failed: %v", err)
@@ -197,6 +198,9 @@ func TestV1SQLCQueries_MigRepos(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("GetMigRepoByURL() failed: %v", err)
+	}
+	if got.BuildDir != "backend" {
+		t.Fatalf("persisted build_dir = %q", got.BuildDir)
 	}
 	if got.ID != inserted.ID {
 		t.Fatalf("GetMigRepoByURL() returned wrong id: got=%q want=%q", got.ID, inserted.ID)
@@ -281,5 +285,23 @@ func TestV1SQLCQueries_Specs(t *testing.T) {
 	}
 	if idx2 >= idx1 {
 		t.Fatalf("expected spec2 (newer) to appear before spec1 (older): idx2=%d idx1=%d", idx2, idx1)
+	}
+}
+
+func TestRunBuildDirPinsOnceAndSurvivesHydration(t *testing.T) {
+	ctx, db := newTestStore(t)
+	fx := newV1Fixture(t, ctx, db, "https://example.com/team/app", "main", []byte("{}"))
+	for _, tc := range []struct {
+		expected, dir string
+		wantRows      int64
+	}{{"", "alias", 1}, {"", "wrong", 0}, {"alias", "backend", 1}, {"alias", "backend", 1}, {"alias", "sibling", 0}} {
+		rows, err := db.SetRunBuildDir(ctx, SetRunBuildDirParams{ID: fx.Run.ID, ExpectedBuildDir: tc.expected, BuildDir: tc.dir})
+		if err != nil || rows != tc.wantRows {
+			t.Fatalf("SetRunBuildDir(%q) = %d, %v; want %d", tc.dir, rows, err, tc.wantRows)
+		}
+	}
+	meta, err := db.GetRunSnapshotMetadata(ctx, fx.Run.ID)
+	if err != nil || meta.BuildDir != "backend" {
+		t.Fatalf("snapshot build_dir = %q, %v", meta.BuildDir, err)
 	}
 }

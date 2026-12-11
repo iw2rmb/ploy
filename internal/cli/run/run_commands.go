@@ -61,6 +61,7 @@ func NewCommand() *cobra.Command {
 		},
 	}
 
+	cmd.Flags().StringVar(&submit.BuildDir, "build-dir", "", "Build directory relative to the repository root (default: automatic)")
 	cmd.Flags().BoolVar(&submit.Follow, "follow", false, "Follow run status until completion")
 	cmd.Flags().BoolVar(&submit.Apply, "apply", false, "Apply the resulting patch to a local repo after success")
 	cmd.Flags().StringVar(&submit.PullPath, "pull", "", "Download final artifacts after success; optional path")

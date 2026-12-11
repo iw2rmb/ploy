@@ -12,6 +12,7 @@ const JobTokenCapabilityHeader = "X-Ploy-Job-Token"
 
 // NodeClaimResponse is the control-plane contract returned to a node after a successful claim.
 type NodeClaimResponse struct {
+	BuildDir      string                      `json:"build_dir,omitempty"`
 	ResumeCount   int                         `json:"resume_count,omitempty"`
 	RunID         types.RunID                 `json:"id"`
 	Name          *string                     `json:"name,omitempty"`

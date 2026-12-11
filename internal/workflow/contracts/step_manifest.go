@@ -70,8 +70,9 @@ type StepInput struct {
 //  1. CommitSHA — pinned commit when available (ensures deterministic validation).
 //  2. BaseRef — fallback for baseline validations.
 type StepGateSpec struct {
-	Enabled bool
-	Envs    map[string]string
+	BuildDir string
+	Enabled  bool
+	Envs     map[string]string
 
 	// ImageOverrides holds mig-level image mapping overrides for gate execution.
 	// These rules override the default mapping file.

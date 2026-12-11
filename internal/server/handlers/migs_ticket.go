@@ -80,6 +80,10 @@ func getRunStatusHandler(st store.Store) http.HandlerFunc {
 			Stages:    make(map[domaintypes.JobID]migsapi.StageStatus),
 		}
 
+		if run.BuildDir != "" {
+			summary.Metadata["build_dir"] = run.BuildDir
+		}
+
 		// Surface gate summary and resume metadata from runs.stats if present.
 		// Gate summary exposes gate health without requiring raw artifact inspection.
 		// Resume metadata (resume_count, last_resumed_at) tracks resume history.

@@ -10,7 +10,7 @@ Mig launches create one wave with one run per selected repo.
 ## Submit
 
 ```bash
-ploy run <spec-path>|<named-spec> [<repo-path>|<namespace/repo[:ref]>] [--apply] [--pull[=path]] [--build-gate-forced <lang>@<release>[/<tool>]] [--gitlab-token-env ENV_NAME|--gitlab-token-prompt]
+ploy run <spec-path>|<named-spec> [<repo-path>|<namespace/repo[:ref]>] [--build-dir <path>] [--apply] [--pull[=path]] [--build-gate-forced <lang>@<release>[/<tool>]] [--gitlab-token-env ENV_NAME|--gitlab-token-prompt]
 ploy mig run <mig-id|name> [<namespace/repo[:ref]> ... | --failed] [--follow] [--json] [--gitlab-token-env ENV_NAME|--gitlab-token-prompt]
 ```
 
@@ -24,6 +24,12 @@ ploy run ./spec.yaml team/repo:d72ec8f
 The server pins the commit at submission. It matches an exact branch first, then an exact tag, then a short SHA.
 For a short SHA in a private repository, the GitLab token needs access to the Commits API, such as the `read_api` scope.
 
+- `--build-dir <path>` selects a build directory relative to the checkout. Use `.` for the checkout root.
+  For a migration wave, set the directory with `ploy mig repo add ... --build-dir <path>` or the optional CSV column `build_dir`.
+  Ploy copies the membership setting into each new run.
+  With automatic selection, Ploy uses the checkout root when it recognizes a root build.
+  Otherwise it selects the single nested Gradle settings directory, or the checkout root when none exists.
+  Multiple candidates require an explicit directory. The run retains the selected directory across restarts.
 - `ploy run` prints `run_id` and `mig_id`.
 - `--gitlab-token-env ENV_NAME` reads a run-scoped ephemeral GitLab token from
   the named environment variable. `--gitlab-token-prompt` prompts for the token.

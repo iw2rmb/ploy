@@ -94,9 +94,7 @@ AND bool_and(CASE id WHEN 'legacy-drained' THEN drained AND drain_revision = 17
 			name: "version 12 preserves API tokens and queued jobs",
 			setup: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 				setupTernSchemaVersion(t, ctx, pool, 12)
-				db := &PgStore{pool: pool, Queries: New(pool)}
-				fx := newV1Fixture(t, ctx, db, "https://github.com/test/migration", "main", []byte("{}"))
-				createTestJob(t, ctx, db, fx, "queued-before-upgrade")
+				seedLegacyRun(t, ctx, pool)
 				if _, err := pool.Exec(ctx, `INSERT INTO ploy.api_tokens(token_hash,token_id,role)
 VALUES ('existing-hash','existing-id','worker')`); err != nil {
 					t.Fatal(err)
@@ -109,6 +107,10 @@ FROM ploy.api_tokens WHERE token_id='existing-id'`).Scan(&preserved); err != nil
 					t.Fatalf("existing token preserved = %t, %v", preserved, err)
 				}
 				db := &PgStore{pool: pool, Queries: New(pool)}
+				run, err := db.GetRun(ctx, "run")
+				if err != nil || run.BuildDir != "." {
+					t.Fatalf("legacy build_dir=%q err=%v", run.BuildDir, err)
+				}
 				node := createTestNode(t, ctx, db)
 				job, err := db.ClaimJob(ctx, node.ID)
 				if err != nil || job.Name != "queued-before-upgrade" {
@@ -120,10 +122,8 @@ FROM ploy.api_tokens WHERE token_id='existing-id'`).Scan(&preserved); err != nil
 			name: "version 13 preserves unattributed SBOM packages",
 			setup: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 				setupTernSchemaVersion(t, ctx, pool, 13)
-				db := &PgStore{pool: pool, Queries: New(pool)}
-				fx := newV1Fixture(t, ctx, db, "https://github.com/test/sbom-upgrade", "main", []byte("{}"))
-				job := createSBOMJobForStoreTest(t, ctx, db, fx.Run, types.JobTypePreGate, 1, "pre")
-				if _, err := pool.Exec(ctx, `INSERT INTO ploy.sboms(job_id,repo_id,lib,ver) VALUES($1,$2,'g:existing','1')`, job.ID, job.RepoID); err != nil {
+				seedLegacyRun(t, ctx, pool)
+				if _, err := pool.Exec(ctx, `INSERT INTO ploy.sboms(job_id,repo_id,lib,ver) VALUES('legacy-job','repo','g:existing','1')`); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -159,6 +159,23 @@ FROM ploy.api_tokens WHERE token_id='existing-id'`).Scan(&preserved); err != nil
 			}
 			tt.assert(t, ctx, st.Pool())
 		})
+	}
+}
+
+// These rows use only columns present before migration 15.
+func seedLegacyRun(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	_, err := pool.Exec(ctx, `
+INSERT INTO ploy.specs(id,spec) VALUES('spec','{}');
+INSERT INTO ploy.migs(id,name,spec_id) VALUES('mig','migration','spec');
+INSERT INTO ploy.repos(id,url) VALUES('repo','https://github.com/test/migration');
+INSERT INTO ploy.mig_repos(id,mig_id,repo_id,base_ref) VALUES('membership','mig','repo','main');
+INSERT INTO ploy.waves(id,mig_id,spec_id) VALUES('wave','mig','spec');
+INSERT INTO ploy.runs(id,wave_id,mig_id,spec_id,repo_id,repo_base_ref,status) VALUES('run','wave','mig','spec','repo','main','Running');
+INSERT INTO ploy.jobs(id,run_id,repo_id,repo_base_ref,attempt,status,job_type,name)
+VALUES('legacy-job','run','repo','main',1,'Queued','mig','queued-before-upgrade');`)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

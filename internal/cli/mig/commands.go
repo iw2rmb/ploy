@@ -153,6 +153,7 @@ func RunSpecSet(ctx context.Context, migRef, specPath string, output io.Writer) 
 }
 
 type RepoAddOptions struct {
+	BuildDir     string
 	MigRef       string
 	RepoSelector string
 	Output       io.Writer
@@ -172,11 +173,12 @@ func MigRepoAdd(ctx context.Context, opts RepoAddOptions) error {
 		return err
 	}
 	result, err := (migs.AddMigRepoCommand{
-		Client:  httpClient,
-		BaseURL: base,
-		MigRef:  domaintypes.MigRef(migID),
-		RepoURL: resolvedRepo.RepoURL,
-		BaseRef: resolvedRepo.Ref,
+		Client:   httpClient,
+		BaseURL:  base,
+		MigRef:   domaintypes.MigRef(migID),
+		RepoURL:  resolvedRepo.RepoURL,
+		BaseRef:  resolvedRepo.Ref,
+		BuildDir: opts.BuildDir,
 	}).Run(ctx)
 	if err != nil {
 		return err
@@ -208,12 +210,13 @@ func MigRepoList(ctx context.Context, migRef string, output io.Writer) error {
 	}
 
 	w := tabwriter.NewWriter(output, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "ID\tREPO_URL\tBASE_REF\tADDED_AT")
+	_, _ = fmt.Fprintln(w, "ID\tREPO_URL\tBASE_REF\tBUILD_DIR\tADDED_AT")
 	for _, repo := range results {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
 			repo.ID.String(),
 			domaintypes.NormalizeRepoURLSchemless(repo.RepoURL),
 			repo.BaseRef,
+			repo.BuildDir,
 			repo.CreatedAt.Format(time.RFC3339),
 		)
 	}

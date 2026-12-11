@@ -190,6 +190,7 @@ func (c *ClaimManager) claimAndExecute(ctx context.Context) (bool, error) {
 		JobName:       claim.JobName, // Job name for branch identification
 		MigContext:    claim.MigContext,
 		DetectedStack: claim.DetectedStack,
+		BuildDir:      claim.BuildDir,
 		MigSpec:       migSpec,
 		ServerURL:     c.cfg.ServerURL,
 	}

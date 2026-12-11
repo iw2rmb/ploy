@@ -167,6 +167,7 @@ CREATE TABLE IF NOT EXISTS mig_repos (
   repo_id      TEXT NOT NULL REFERENCES repos(id) ON DELETE RESTRICT,
   base_ref     TEXT NOT NULL,  -- Mutable base ref (e.g., main).
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  build_dir    TEXT NOT NULL DEFAULT '',
   -- Enforce uniqueness: one repo membership per mig.
   UNIQUE (mig_id, repo_id)
 );
@@ -208,6 +209,7 @@ CREATE TABLE IF NOT EXISTS runs (
   started_at        TIMESTAMPTZ,
   finished_at       TIMESTAMPTZ,
   stats             JSONB NOT NULL DEFAULT '{}'::jsonb,
+  build_dir         TEXT NOT NULL DEFAULT '',
   CONSTRAINT runs_mig_repo_membership_fkey
     FOREIGN KEY (mig_id, repo_id)
     REFERENCES mig_repos(mig_id, repo_id)

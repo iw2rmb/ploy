@@ -45,7 +45,7 @@ func TestRunSubmissionResolvesRemoteTarget(t *testing.T) {
 			auth := gitauth.Options{GitLabDomain: api.URL}
 			st := &handlerStore{}
 			handler := createSingleRepoRunHandler(st, nil, auth, runSubmitSpecServices{})
-			body := validRunRequestBodyWith(map[string]any{"repo_url": "https://gitlab.example.com/team/repo.git", "ref": tc.ref})
+			body := validRunRequestBodyWith(map[string]any{"repo_url": "https://gitlab.example.com/team/repo.git", "ref": tc.ref, "build_dir": "apps/backend"})
 			req := httptest.NewRequest(http.MethodPost, "/v1/runs", bytes.NewReader(asJSONBytes(t, body)))
 			req = req.WithContext(withSourceCommitSHAResolver(req.Context(), func(ctx context.Context, repoURL, ref string) (resolvedSourceCommit, error) {
 				if repoURL != "https://gitlab.example.com/team/repo.git" {
@@ -70,6 +70,9 @@ func TestRunSubmissionResolvesRemoteTarget(t *testing.T) {
 				t.Fatalf("created %d runs, want 1", len(st.createRunParams))
 			}
 			run := st.createRunParams[0]
+			if run.BuildDir != "apps/backend" {
+				t.Fatalf("build_dir = %q", run.BuildDir)
+			}
 			if run.RepoBaseRef != tc.baseRef || run.SourceCommitSha != tc.sha || run.RepoSha0 != tc.sha {
 				t.Fatalf("base_ref=%q source_commit_sha=%q repo_sha0=%q, want %q %q %q",
 					run.RepoBaseRef, run.SourceCommitSha, run.RepoSha0, tc.baseRef, tc.sha, tc.sha)

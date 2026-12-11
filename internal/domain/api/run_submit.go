@@ -12,6 +12,7 @@ import (
 //
 // Wire shape is stable: JSON field names must not change.
 type RunSubmitRequest struct {
+	BuildDir      string              `json:"build_dir,omitempty"`
 	RepoURL       domaintypes.RepoURL `json:"repo_url"`
 	Ref           domaintypes.GitRef  `json:"ref"`
 	CommitSHA     string              `json:"commit_sha,omitempty"`

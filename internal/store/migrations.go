@@ -21,7 +21,7 @@ const (
 	ternVersionTable                 = "ploy.tern_schema_version"
 
 	// TargetSchemaVersion is the highest embedded Tern migration version.
-	TargetSchemaVersion int32 = 14
+	TargetSchemaVersion int32 = 15
 )
 
 // ErrUnsupportedSchema is returned when an existing database cannot be safely

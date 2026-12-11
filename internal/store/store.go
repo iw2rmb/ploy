@@ -81,6 +81,7 @@ type RunPlan struct {
 	ID              types.RunID
 	RepoID          types.RepoID
 	RepoBaseRef     string
+	BuildDir        string
 	SourceCommitSha string
 	RepoSha0        string
 	Stats           []byte
@@ -323,13 +324,13 @@ func insertRun(ctx context.Context, q *Queries, wave CreateWaveParams, arg RunPl
 	row := q.db.QueryRow(ctx, `
 		INSERT INTO runs (
 			id, wave_id, mig_id, spec_id, repo_id, repo_base_ref,
-			source_commit_sha, repo_sha0, created_by, status, started_at, stats
+			source_commit_sha, repo_sha0, created_by, status, started_at, stats, build_dir
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Running', now(), COALESCE($10::jsonb, '{}'::jsonb))
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Running', now(), COALESCE($10::jsonb, '{}'::jsonb), $11)
 		RETURNING id, wave_id, mig_id, spec_id, repo_id, repo_base_ref, source_commit_sha, repo_sha0,
-			created_by, status, attempt, last_error, created_at, started_at, finished_at, stats
+			created_by, status, attempt, last_error, created_at, started_at, finished_at, stats, build_dir
 	`, arg.ID, wave.ID, wave.MigID, wave.SpecID, arg.RepoID, arg.RepoBaseRef,
-		arg.SourceCommitSha, arg.RepoSha0, wave.CreatedBy, arg.Stats)
+		arg.SourceCommitSha, arg.RepoSha0, wave.CreatedBy, arg.Stats, arg.BuildDir)
 
 	var run Run
 	err := row.Scan(
@@ -349,6 +350,7 @@ func insertRun(ctx context.Context, q *Queries, wave CreateWaveParams, arg RunPl
 		&run.StartedAt,
 		&run.FinishedAt,
 		&run.Stats,
+		&run.BuildDir,
 	)
 	return run, err
 }

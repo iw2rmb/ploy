@@ -179,6 +179,7 @@ type Querier interface {
 	// The candidate is eligible only when every predecessor that points to it is Success.
 	PromoteJobByIDIfUnblocked(ctx context.Context, id types.JobID) (Job, error)
 	RevokeAPIToken(ctx context.Context, tokenID string) error
+	SetRunBuildDir(ctx context.Context, arg SetRunBuildDirParams) (int64, error)
 	TrimNodeDaemonLogs(ctx context.Context, arg TrimNodeDaemonLogsParams) error
 	// Unarchives a mig by clearing archived_at.
 	UnarchiveMig(ctx context.Context, id types.MigID) error

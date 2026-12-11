@@ -67,13 +67,15 @@ func (r *runController) executeGateJob(ctx context.Context, req StartRunRequest,
 
 	applyGatePhaseOverrides(&manifest, req)
 
-	workspace, err := r.prepareStickyWorkspace(ctx, req)
+	workspace, err := r.prepareStickyWorkspace(ctx, &req)
 	if err != nil {
 		uploadRepoArtifactsOnReturn = true
 		slog.Error("failed to prepare sticky workspace", "run_id", req.RunID, "error", err)
 		r.uploadFailureStatus(ctx, req, err, time.Since(startTime))
 		return
 	}
+
+	manifest.Gate.BuildDir = req.BuildDir
 	if err := clearGateOutcomes(mounts.Out); err != nil {
 		uploadRepoArtifactsOnReturn = true
 		r.uploadGateErrorStatus(ctx, req, err, time.Since(startTime))

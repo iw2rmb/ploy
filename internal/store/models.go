@@ -151,6 +151,7 @@ type MigRepo struct {
 	RepoID    types.RepoID       `json:"repo_id"`
 	BaseRef   string             `json:"base_ref"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	BuildDir  string             `json:"build_dir"`
 }
 
 type Node struct {
@@ -235,6 +236,7 @@ type Run struct {
 	StartedAt       pgtype.Timestamptz `json:"started_at"`
 	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
 	Stats           []byte             `json:"stats"`
+	BuildDir        string             `json:"build_dir"`
 }
 
 type RunsTiming struct {

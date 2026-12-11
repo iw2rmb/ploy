@@ -3,7 +3,6 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -37,9 +36,6 @@ func (s *replayStore) GetRunSnapshotMetadata(context.Context, types.RunID) (stor
 
 type replaySnapshot struct{ workspace string }
 
-func (s replaySnapshot) WriteTarGz(context.Context, snapshot.Metadata, io.Writer) error {
-	panic("unused")
-}
 func (s replaySnapshot) WithWorkspace(_ context.Context, _ snapshot.Metadata, use func(string) error) error {
 	return use(s.workspace)
 }

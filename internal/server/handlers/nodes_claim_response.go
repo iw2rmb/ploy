@@ -76,6 +76,7 @@ func buildJobClaimPayload(
 
 	return domainapi.NodeClaimResponse{
 		RunID:         run.ID,
+		BuildDir:      run.BuildDir,
 		ResumeCount:   domaintypes.RunStats(run.Stats).ResumeCount(),
 		Name:          nil,
 		RepoID:        job.RepoID,

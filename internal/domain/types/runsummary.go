@@ -6,6 +6,7 @@ import "time"
 // It is the canonical domain shape for control-plane run summary responses and
 // is shared between server handlers, CLI, and OpenAPI.
 type RunSummary struct {
+	BuildDir         string     `json:"build_dir,omitempty"`
 	ID               RunID      `json:"id"`
 	Status           RunStatus  `json:"status"`
 	MigID            MigID      `json:"mig_id"`

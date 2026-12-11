@@ -27,11 +27,12 @@ import (
 // Endpoint: POST /v1/migs/{mig_id}/repos
 // Adds a repo with URL and base ref.
 type AddMigRepoCommand struct {
-	Client  *http.Client
-	BaseURL *url.URL
-	MigRef  domaintypes.MigRef // Required: mig ID or name.
-	RepoURL string             // Required: git repository URL.
-	BaseRef string             // Required: base git ref.
+	BuildDir string
+	Client   *http.Client
+	BaseURL  *url.URL
+	MigRef   domaintypes.MigRef // Required: mig ID or name.
+	RepoURL  string             // Required: git repository URL.
+	BaseRef  string             // Required: base git ref.
 }
 
 // Run executes POST /v1/migs/{mig_id}/repos to add a repo.
@@ -50,13 +51,10 @@ func (c AddMigRepoCommand) Run(ctx context.Context) (domainapi.MigRepoSummary, e
 	if err := baseRef.Validate(); err != nil {
 		return domainapi.MigRepoSummary{}, fmt.Errorf("mig repo add: base ref is required")
 	}
-	// Build request payload with repo_url and base_ref.
-	req := struct {
-		RepoURL domaintypes.RepoURL `json:"repo_url"`
-		BaseRef domaintypes.GitRef  `json:"base_ref"`
-	}{
-		RepoURL: repoURL,
-		BaseRef: baseRef,
+	req := domainapi.AddMigRepoRequest{
+		RepoURL:  repoURL,
+		BaseRef:  baseRef,
+		BuildDir: c.BuildDir,
 	}
 
 	// POST /v1/migs/{mig_id}/repos

@@ -8,19 +8,40 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/iw2rmb/ploy/internal/gitexec"
+	"github.com/iw2rmb/ploy/internal/workflow/stackdetect"
 )
 
 // The workspace belongs to the run: successor jobs and retained resume reuse
 // it. Per-job cleanup must not remove it.
 func (r *runController) prepareStickyWorkspace(
 	ctx context.Context,
-	req StartRunRequest,
+	req *StartRunRequest,
 ) (string, error) {
+	workspace, err := r.hydrateStickyWorkspace(ctx, req)
+	if err != nil {
+		return "", err
+	}
+	// Older snapshot responses used the checkout root.
+	if req.BuildDir == "" {
+		req.BuildDir = "."
+	}
+	resolved, err := stackdetect.ResolveBuildDir(workspace, req.BuildDir)
+	if err != nil {
+		return "", err
+	}
+	if resolved != req.BuildDir {
+		return "", fmt.Errorf("pinned build_dir %q now resolves to %q", req.BuildDir, resolved)
+	}
+	return workspace, nil
+}
+
+func (r *runController) hydrateStickyWorkspace(ctx context.Context, req *StartRunRequest) (string, error) {
 	runID := req.RunID.String()
 	workspacePath := workspaceDir(req.RunID)
 	if hasGitDir(workspacePath) {
@@ -67,7 +88,7 @@ func hasGitDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-func (r *runController) downloadSnapshot(ctx context.Context, req StartRunRequest, workspacePath string) error {
+func (r *runController) downloadSnapshot(ctx context.Context, req *StartRunRequest, workspacePath string) error {
 	if strings.TrimSpace(req.CommitSHA.String()) == "" {
 		return fmt.Errorf("commit_sha is required for snapshot hydration")
 	}
@@ -90,6 +111,12 @@ func (r *runController) downloadSnapshot(ctx context.Context, req StartRunReques
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("download snapshot failed: status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	if dir := resp.Header.Get("X-Ploy-Build-Dir"); dir != "" {
+		req.BuildDir, err = url.PathUnescape(dir)
+		if err != nil {
+			return fmt.Errorf("decode snapshot build_dir: %w", err)
+		}
 	}
 	if err := unpackTarGz(resp.Body, workspacePath); err != nil {
 		return fmt.Errorf("unpack snapshot: %w", err)

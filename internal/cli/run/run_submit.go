@@ -21,6 +21,7 @@ const osTempArtifactDirSentinel = "__ploy_os_tmp__"
 type SubmitOptions struct {
 	SpecPath     string
 	RepoSelector string
+	BuildDir     string
 	Follow       bool
 	Apply        bool
 
@@ -89,6 +90,7 @@ func RunSubmit(ctx context.Context, opts SubmitOptions) error {
 		RepoURL:       domaintypes.RepoURL(repo.RepoURL),
 		Ref:           domaintypes.GitRef(repo.Ref),
 		CommitSHA:     repo.CommitSHA,
+		BuildDir:      opts.BuildDir,
 		Spec:          specPayload.Spec,
 		SpecSelector:  specPayload.SpecSelector,
 		SpecOverrides: namedRunSpecOverrides(specPayload.SpecSelector, opts),

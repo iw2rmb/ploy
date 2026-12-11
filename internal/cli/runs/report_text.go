@@ -134,6 +134,10 @@ func FormatRunStatusReportText(report RunStatusReport, opts TextRenderOptions) s
 		fmt.Sprintf("   Spec:  %s", renderOptionalLink(renderSpecHeaderValue(report, opts), buildSpecDownloadURL(report, opts.BaseURL), opts.EnableOSC8)),
 	}
 
+	if headerRepo.BuildDir != "" {
+		headerLines = append(headerLines, fmt.Sprintf("   Build directory: %s", headerRepo.BuildDir))
+	}
+
 	if len(repos) == 0 {
 		if waiting := waitingRunCount(report); opts.FilterRunningRepos && waiting > 0 {
 			emptyReposLine = fmt.Sprintf("   Waiting for %d run(s) to finish.", waiting)

@@ -50,12 +50,6 @@ func NewService(opts Options) *Service {
 	return &Service{cacheDir: cacheDir, auth: opts.Auth, tokenLookup: opts.TokenLookup}
 }
 
-func (s *Service) WriteTarGz(ctx context.Context, meta Metadata, w io.Writer) error {
-	return s.WithWorkspace(ctx, meta, func(workspace string) error {
-		return writeDirectoryTarGz(workspace, w)
-	})
-}
-
 // WithWorkspace materializes the immutable source in an isolated directory and
 // removes it after use. Callers must not retain the path.
 func (s *Service) WithWorkspace(ctx context.Context, meta Metadata, use func(string) error) error {
@@ -133,7 +127,8 @@ func verifyHEAD(ctx context.Context, dir, want string) error {
 	return nil
 }
 
-func writeDirectoryTarGz(root string, w io.Writer) error {
+// WriteDirectoryTarGz streams a materialized checkout, including its Git index.
+func WriteDirectoryTarGz(root string, w io.Writer) error {
 	gz := gzip.NewWriter(w)
 	defer func() { _ = gz.Close() }()
 	tw := tar.NewWriter(gz)

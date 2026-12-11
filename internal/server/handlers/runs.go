@@ -28,6 +28,7 @@ func runToSummary(run store.Run) domaintypes.RunSummary {
 		SpecID:          run.SpecID,
 		RepoID:          run.RepoID,
 		BaseRef:         run.RepoBaseRef,
+		BuildDir:        run.BuildDir,
 		SourceCommitSHA: run.SourceCommitSha,
 		Attempt:         run.Attempt,
 		ResumeCount:     domaintypes.RunStats(run.Stats).ResumeCount(),
@@ -93,6 +94,7 @@ func getRunCounts(ctx context.Context, st store.Store, runID domaintypes.RunID) 
 // Exposes repo URL, refs, attempt count, status, error, and timing fields.
 // v1 model: runs stores one runsitory execution; repo_id refers to runs.id.
 type RunResponse struct {
+	BuildDir        string                `json:"build_dir,omitempty"`
 	RunID           domaintypes.RunID     `json:"run_id"`
 	RepoID          domaintypes.RepoID    `json:"repo_id"`
 	RepoURL         string                `json:"repo_url"`
@@ -114,6 +116,7 @@ func runToResponse(rr store.Run, repoURL string) RunResponse {
 		RepoID:          rr.RepoID,
 		RepoURL:         repoURL,
 		BaseRef:         rr.RepoBaseRef,
+		BuildDir:        rr.BuildDir,
 		SourceCommitSHA: rr.SourceCommitSha,
 		Status:          rr.Status,
 		Attempt:         rr.Attempt,

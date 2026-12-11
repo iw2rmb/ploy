@@ -63,6 +63,10 @@ func TestAddMigRepoCommand_Run(t *testing.T) {
 					t.Errorf("expected POST, got %s", r.Method)
 				}
 
+				var req domainapi.AddMigRepoRequest
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.BuildDir != "apps/api" {
+					t.Errorf("membership build_dir = %q, err=%v", req.BuildDir, err)
+				}
 				resp := domainapi.MigRepoSummary{
 					ID:        domaintypes.MigRepoID("repo-001"),
 					MigID:     domaintypes.MigID(tc.migID),
@@ -80,11 +84,12 @@ func TestAddMigRepoCommand_Run(t *testing.T) {
 			baseURL, _ := url.Parse(srv.URL)
 
 			cmd := AddMigRepoCommand{
-				Client:  srv.Client(),
-				BaseURL: baseURL,
-				MigRef:  domaintypes.MigRef(tc.migID),
-				RepoURL: tc.repoURL,
-				BaseRef: tc.baseRef,
+				Client:   srv.Client(),
+				BaseURL:  baseURL,
+				MigRef:   domaintypes.MigRef(tc.migID),
+				RepoURL:  tc.repoURL,
+				BaseRef:  tc.baseRef,
+				BuildDir: "apps/api",
 			}
 
 			result, err := cmd.Run(context.Background())

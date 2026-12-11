@@ -3,8 +3,9 @@ package handlers
 import (
 	"context"
 	"errors"
-	"io"
+	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/iw2rmb/ploy/internal/gitlabtoken"
 	"github.com/jackc/pgx/v5"
@@ -12,10 +13,10 @@ import (
 	domaintypes "github.com/iw2rmb/ploy/internal/domain/types"
 	"github.com/iw2rmb/ploy/internal/server/snapshot"
 	"github.com/iw2rmb/ploy/internal/store"
+	"github.com/iw2rmb/ploy/internal/workflow/stackdetect"
 )
 
 type repoSnapshotWriter interface {
-	WriteTarGz(ctx context.Context, meta snapshot.Metadata, w io.Writer) error
 	WithWorkspace(ctx context.Context, meta snapshot.Metadata, use func(string) error) error
 }
 
@@ -61,16 +62,38 @@ func getRunSnapshotHandler(st store.Store, snapshots repoSnapshotWriter) http.Ha
 		}
 
 		cleanURL := domaintypes.NormalizeRepoURL(metaRow.RepoUrl)
-		w.Header().Set("Content-Type", "application/gzip")
-		w.Header().Set("X-Ploy-Repo-SHA", sha)
-		w.Header().Set("X-Ploy-Repo-URL", cleanURL)
-		w.Header().Set("X-Ploy-Repo-Base-Ref", metaRow.RepoBaseRef)
-		if err := snapshots.WriteTarGz(r.Context(), snapshot.Metadata{
+		var selectionErr error
+		if err := snapshots.WithWorkspace(r.Context(), snapshot.Metadata{
 			RepoURL:         cleanURL,
 			BaseRef:         metaRow.RepoBaseRef,
 			SourceCommitSHA: sha,
 			GitLabTokenHash: gitlabtoken.HashFromRunStats(metaRow.Stats),
-		}, w); err != nil {
+		}, func(workspace string) error {
+			dir, err := stackdetect.ResolveBuildDir(workspace, metaRow.BuildDir)
+			if err != nil {
+				selectionErr = err
+				return err
+			}
+			if dir != metaRow.BuildDir {
+				count, err := st.SetRunBuildDir(r.Context(), store.SetRunBuildDirParams{ID: runID, ExpectedBuildDir: metaRow.BuildDir, BuildDir: dir})
+				if err != nil {
+					return err
+				}
+				if count != 1 {
+					return fmt.Errorf("run build directory changed during hydration")
+				}
+			}
+			w.Header().Set("Content-Type", "application/gzip")
+			w.Header().Set("X-Ploy-Repo-SHA", sha)
+			w.Header().Set("X-Ploy-Repo-URL", cleanURL)
+			w.Header().Set("X-Ploy-Repo-Base-Ref", metaRow.RepoBaseRef)
+			w.Header().Set("X-Ploy-Build-Dir", url.PathEscape(dir))
+			return snapshot.WriteDirectoryTarGz(workspace, w)
+		}); err != nil {
+			if selectionErr != nil {
+				writeHTTPError(w, http.StatusUnprocessableEntity, "%s", selectionErr)
+				return
+			}
 			if errors.Is(err, snapshot.ErrMaterializeTimeout) || errors.Is(r.Context().Err(), context.DeadlineExceeded) {
 				writeHTTPError(w, http.StatusGatewayTimeout, "snapshot materialization timed out")
 				return

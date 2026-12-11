@@ -674,6 +674,7 @@ provides cross-job dependency reuse.
 Ploy injects node-owned repository metadata into every gate and migration
 step:
 
+- `PLOY_BUILD_DIR` — Absolute path to the selected build directory under the checkout mounted at `/workspace`.
 - `PLOY_REPO_URL` — Source repository URL.
 - `PLOY_REPO_REF` — Git ref selected for the run's source snapshot.
 - `PLOY_REPO_SOURCE_SHA` — Pinned source commit used to hydrate the run. It stays

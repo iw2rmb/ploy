@@ -51,6 +51,10 @@ func createSingleRepoRunHandler(st store.Store, eventsService *events.Service, g
 			!validateField(w, "ref", req.Ref) {
 			return
 		}
+		if err := domaintypes.ValidateBuildDir(req.BuildDir); err != nil {
+			writeHTTPError(w, http.StatusBadRequest, "%v", err)
+			return
+		}
 		sourceRef := req.Ref.String()
 		commitSHA := strings.TrimSpace(req.CommitSHA)
 		if commitSHA != "" && !domaintypes.IsCanonicalFullCommitSHA(req.CommitSHA) {
@@ -123,10 +127,11 @@ func createSingleRepoRunHandler(st store.Store, eventsService *events.Service, g
 		// Persist normalized URL without embedded credentials.
 		migRepoID := domaintypes.NewMigRepoID()
 		migRepo, err := st.CreateMigRepo(r.Context(), store.CreateMigRepoParams{
-			ID:      migRepoID,
-			MigID:   migID,
-			Url:     normalizedRepoURL,
-			BaseRef: sourceRef,
+			ID:       migRepoID,
+			MigID:    migID,
+			Url:      normalizedRepoURL,
+			BaseRef:  sourceRef,
+			BuildDir: req.BuildDir,
 		})
 		if err != nil {
 			serverError(w, "create single-repo run", "create mig repo", err, "mig_id", migID, "repo_url", normalizedRepoURL)
@@ -154,6 +159,7 @@ func createSingleRepoRunHandler(st store.Store, eventsService *events.Service, g
 				ID:              runID,
 				RepoID:          migRepo.RepoID,
 				RepoBaseRef:     migRepo.BaseRef,
+				BuildDir:        migRepo.BuildDir,
 				SourceCommitSha: sourceCommitSHA,
 				RepoSha0:        sourceCommitSHA,
 				Stats:           runStats,

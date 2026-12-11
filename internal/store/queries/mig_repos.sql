@@ -23,25 +23,25 @@ INSERT INTO mig_repos (
   id,
   mig_id,
   repo_id,
-  base_ref
+  base_ref, build_dir
 )
-VALUES ($1, $2, (SELECT id FROM resolved_repo), $4)
-RETURNING id, mig_id, repo_id, base_ref, created_at;
+VALUES ($1, $2, (SELECT id FROM resolved_repo), $4, $5)
+RETURNING id, mig_id, repo_id, base_ref, created_at, build_dir;
 
 -- name: GetMigRepo :one
-SELECT id, mig_id, repo_id, base_ref, created_at
+SELECT id, mig_id, repo_id, base_ref, created_at, build_dir
 FROM mig_repos
 WHERE id = $1;
 
 -- name: GetMigRepoByURL :one
 -- Gets a mig_repo by mig_id and repo_url (for uniqueness constraint enforcement).
-SELECT mr.id, mr.mig_id, mr.repo_id, mr.base_ref, mr.created_at
+SELECT mr.id, mr.mig_id, mr.repo_id, mr.base_ref, mr.created_at, mr.build_dir
 FROM mig_repos mr
 JOIN repos r ON r.id = mr.repo_id
 WHERE mr.mig_id = $1 AND r.url = $2;
 
 -- name: ListMigReposByMig :many
-SELECT id, mig_id, repo_id, base_ref, created_at
+SELECT id, mig_id, repo_id, base_ref, created_at, build_dir
 FROM mig_repos
 WHERE mig_id = $1
 ORDER BY created_at ASC, id ASC;
@@ -79,13 +79,14 @@ INSERT INTO mig_repos (
   id,
   mig_id,
   repo_id,
-  base_ref
+  base_ref, build_dir
 )
-VALUES ($1, $2, (SELECT id FROM resolved_repo), $4)
+VALUES ($1, $2, (SELECT id FROM resolved_repo), $4, $5)
 ON CONFLICT (mig_id, repo_id)
 DO UPDATE SET
-  base_ref = EXCLUDED.base_ref
-RETURNING id, mig_id, repo_id, base_ref, created_at;
+  base_ref = EXCLUDED.base_ref,
+  build_dir = EXCLUDED.build_dir
+RETURNING id, mig_id, repo_id, base_ref, created_at, build_dir;
 
 -- name: HasMigRepoHistory :one
 -- Checks if a mig_repo has any historical executions.

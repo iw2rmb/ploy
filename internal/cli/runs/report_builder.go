@@ -98,6 +98,7 @@ func (c GetRunStatusReportCommand) buildRunEntry(
 		RepoURL:         run.RepoURL,
 		BaseRef:         run.BaseRef,
 		SourceCommitSHA: run.SourceCommitSHA,
+		BuildDir:        run.BuildDir,
 		Attempt:         run.Attempt,
 		Status:          run.Status,
 		LastError:       run.LastError,
@@ -128,6 +129,7 @@ func (c GetRunStatusReportCommand) buildRunEntry(
 }
 
 type statusReportSource struct {
+	BuildDir        string             `json:"build_dir,omitempty"`
 	RunID           domaintypes.RunID  `json:"run_id"`
 	RepoID          domaintypes.RepoID `json:"repo_id"`
 	RepoURL         string             `json:"repo_url"`
@@ -145,6 +147,7 @@ func statusReportSourceFromSummary(runID domaintypes.RunID, summary domaintypes.
 		RepoURL:         summary.RepoURL,
 		BaseRef:         summary.BaseRef,
 		SourceCommitSHA: summary.SourceCommitSHA,
+		BuildDir:        summary.BuildDir,
 		Status:          summary.Status,
 		Attempt:         summary.Attempt,
 		LastError:       summary.LastError,

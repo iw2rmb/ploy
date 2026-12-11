@@ -146,6 +146,7 @@ func createMigRunHandler(st store.Store, gitAuth gitauth.Options, registries ...
 				ID:              runID,
 				RepoID:          migRepo.RepoID,
 				RepoBaseRef:     resolved.BaseRef,
+				BuildDir:        migRepo.BuildDir,
 				SourceCommitSha: resolved.SHA,
 				RepoSha0:        resolved.SHA,
 				Stats:           runStats,

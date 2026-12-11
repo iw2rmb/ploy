@@ -197,6 +197,7 @@ func (m *handlerStore) CreateMig(_ context.Context, params store.CreateMigParams
 
 func (m *handlerStore) CreateMigRepo(_ context.Context, params store.CreateMigRepoParams) (store.MigRepo, error) {
 	result := defaultMigRepo(m.createMigRepo.val, params.ID, params.MigID, params.BaseRef)
+	result.BuildDir = params.BuildDir
 	if m.repoByID == nil {
 		m.repoByID = map[types.RepoID]store.Repo{}
 	}

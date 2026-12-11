@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path"
 	"strings"
 	"time"
 
@@ -120,10 +121,12 @@ func (r *runController) executeMigContainerWithOutcome(ctx context.Context, req 
 	execCtx.runner.LogWriter = artifactLogs
 
 	hydrationStart := time.Now()
-	workspace, err := r.prepareStickyWorkspace(ctx, req)
+	workspace, err := r.prepareStickyWorkspace(ctx, &req)
 	if err != nil {
 		return outcome, fmt.Errorf("prepare sticky workspace: %w", err)
 	}
+
+	manifest.Envs["PLOY_BUILD_DIR"] = path.Join("/workspace", req.BuildDir)
 	hydrationDuration := time.Since(hydrationStart)
 
 	stepOutcome, err := r.runMigContainerJob(ctx, req, manifest, execCtx, workspace, startTime, hydrationDuration, jobDirs, mounts)

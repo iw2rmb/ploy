@@ -109,8 +109,8 @@ func TestGateExecutor_EnvPassthrough(t *testing.T) {
 	}
 
 	// Verify all env vars from spec.Envs are passed verbatim to the container spec.
-	if len(rt.captured.Env) != len(spec.Envs)+8 {
-		t.Fatalf("env count = %d, want %d: %v", len(rt.captured.Env), len(spec.Envs)+8, rt.captured.Env)
+	if len(rt.captured.Env) != len(spec.Envs)+9 {
+		t.Fatalf("env count = %d, want %d: %v", len(rt.captured.Env), len(spec.Envs)+9, rt.captured.Env)
 	}
 	for key, want := range spec.Envs {
 		if got := rt.captured.Env[key]; got != want {
@@ -153,7 +153,7 @@ func TestGateExecutor_EmptyEnv(t *testing.T) {
 				t.Fatal("expected Create to be called")
 			}
 
-			if len(rt.captured.Env) != 8 {
+			if len(rt.captured.Env) != 9 || rt.captured.Env["PLOY_BUILD_DIR"] != "/workspace" {
 				t.Errorf("expected only reserved job env for %s, got %v", tc.name, rt.captured.Env)
 			}
 		})

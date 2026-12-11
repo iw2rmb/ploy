@@ -47,6 +47,7 @@ func TestClaim_Claim_SuccessBuildsPayloadAndTransitionsRepo(t *testing.T) {
 		SpecID:          specID,
 		RepoID:          repoID,
 		RepoBaseRef:     "main",
+		BuildDir:        "services/api",
 		SourceCommitSha: sourceCommitSHA,
 		RepoSha0:        sourceCommitSHA,
 		Status:          domaintypes.RunStatusRunning,
@@ -77,6 +78,9 @@ func TestClaim_Claim_SuccessBuildsPayloadAndTransitionsRepo(t *testing.T) {
 	}
 	if st.unclaimJob.called {
 		t.Fatal("expected UnclaimJob to not be called on successful claim")
+	}
+	if result.BuildDir != st.getRun.val.BuildDir {
+		t.Fatalf("claimed build_dir = %q, want %q", result.BuildDir, st.getRun.val.BuildDir)
 	}
 	if result.JobID != jobID {
 		t.Fatalf("payload.job_id = %s, want %s", result.JobID, jobID)

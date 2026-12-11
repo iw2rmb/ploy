@@ -1,19 +1,19 @@
 -- name: GetRun :one
 SELECT id, wave_id, mig_id, spec_id, repo_id, repo_base_ref, source_commit_sha, repo_sha0,
-       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats
+       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats, build_dir
 FROM runs
 WHERE id = $1;
 
 -- name: GetRunForUpdate :one
 SELECT id, wave_id, mig_id, spec_id, repo_id, repo_base_ref, source_commit_sha, repo_sha0,
-       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats
+       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats, build_dir
 FROM runs
 WHERE id = $1
 FOR UPDATE;
 
 -- name: ListRuns :many
 SELECT id, wave_id, mig_id, spec_id, repo_id, repo_base_ref, source_commit_sha, repo_sha0,
-       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats
+       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats, build_dir
 FROM runs
 ORDER BY created_at DESC, id DESC
 LIMIT $1 OFFSET $2;
@@ -51,7 +51,7 @@ LIMIT sqlc.arg(limit_rows)::int OFFSET sqlc.arg(offset_rows)::int;
 
 -- name: ListRunsByWave :many
 SELECT id, wave_id, mig_id, spec_id, repo_id, repo_base_ref, source_commit_sha, repo_sha0,
-       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats
+       created_by, status, attempt, last_error, created_at, started_at, finished_at, stats, build_dir
 FROM runs
 WHERE wave_id = $1
 ORDER BY created_at ASC, id ASC;
@@ -59,7 +59,7 @@ ORDER BY created_at ASC, id ASC;
 -- name: ListRunsWithURLByWave :many
 SELECT runs.id, runs.wave_id, runs.mig_id, runs.spec_id, runs.repo_id, runs.repo_base_ref,
        runs.source_commit_sha, runs.repo_sha0, runs.created_by, runs.status, runs.attempt,
-       runs.last_error, runs.created_at, runs.started_at, runs.finished_at, runs.stats,
+       runs.last_error, runs.created_at, runs.started_at, runs.finished_at, runs.stats, runs.build_dir,
        repos.url AS repo_url
 FROM runs
 JOIN repos ON repos.id = runs.repo_id
@@ -87,6 +87,10 @@ SET status = $2,
     started_at = CASE WHEN $2 = 'Running'::run_status AND started_at IS NULL THEN now() ELSE started_at END,
     finished_at = CASE WHEN $2 IN ('Success'::run_status, 'Fail'::run_status, 'Cancelled'::run_status) THEN COALESCE(finished_at, now()) ELSE finished_at END
 WHERE id = $1;
+
+-- name: SetRunBuildDir :execrows
+UPDATE runs SET build_dir = $2
+WHERE id = $1 AND $2 <> '' AND (build_dir = sqlc.arg(expected_build_dir)::text OR build_dir = $2);
 
 -- name: UpdateRunError :exec
 UPDATE runs
@@ -126,6 +130,7 @@ SELECT
   runs.repo_id,
   runs.repo_base_ref,
   runs.source_commit_sha,
+  runs.build_dir,
   repos.url AS repo_url,
   runs.stats
 FROM runs

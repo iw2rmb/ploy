@@ -14,7 +14,8 @@ import (
 func TestGateDocker_StackDetect_SettingsOnlyGradleUsesCatalogRelease(t *testing.T) {
 	t.Parallel()
 
-	workspace := t.TempDir()
+	checkout := t.TempDir()
+	workspace := filepath.Join(checkout, "backend")
 	for name, content := range map[string]string{
 		"settings.gradle.kts":       "include(\"bom\", \"app\")\n",
 		"gradle/libs.versions.toml": "[versions]\njvmTarget = \"21\"\n",
@@ -33,19 +34,26 @@ func TestGateDocker_StackDetect_SettingsOnlyGradleUsesCatalogRelease(t *testing.
 	rt := &testContainerRuntime{}
 	executor := NewGateExecutor(rt)
 	spec := &contracts.StepGateSpec{
-		Enabled: true,
+		BuildDir: "backend",
+		Enabled:  true,
 		ImageOverrides: []contracts.BuildGateImageRule{{
 			Stack: contracts.StackExpectation{Language: "java", Tool: "gradle", Release: "21"},
 			Image: "custom-gradle:java21",
 		}},
 	}
 
-	meta, err := executor.Execute(context.Background(), spec, workspace, newTestGateJobMounts(t))
+	meta, err := executor.Execute(context.Background(), spec, checkout, newTestGateJobMounts(t))
 	if err != nil {
 		t.Fatalf("Execute() unexpected error: %v", err)
 	}
 	if !rt.createCalled {
 		t.Fatal("expected container Create to be called")
+	}
+	if rt.captured.WorkingDir != "/workspace/backend" || rt.captured.Env["PLOY_BUILD_DIR"] != "/workspace/backend" {
+		t.Fatalf("incorrect build directory: %s", rt.captured.WorkingDir)
+	}
+	if rt.captured.Mounts[0].Source != checkout || rt.captured.Mounts[0].Target != "/workspace" {
+		t.Fatalf("incorrect checkout mount: %+v", rt.captured.Mounts[0])
 	}
 	if rt.captured.Image != "custom-gradle:java21" {
 		t.Fatalf("Image = %q, want custom-gradle:java21", rt.captured.Image)

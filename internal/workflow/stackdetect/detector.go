@@ -58,41 +58,36 @@ type scanResult struct {
 // scanWorkspace performs filesystem-only detection of build files in the workspace
 // and returns a scanResult with all detected languages, booleans, and evidence.
 func scanWorkspace(workspace string) scanResult {
-	pomPath := filepath.Join(workspace, "pom.xml")
-	gradleGroovyPath := filepath.Join(workspace, "build.gradle")
-	gradleKtsPath := filepath.Join(workspace, "build.gradle.kts")
-	goModPath := filepath.Join(workspace, goModuleFile)
-	cargoPath := filepath.Join(workspace, "Cargo.toml")
-	rustToolchainTomlPath := filepath.Join(workspace, "rust-toolchain.toml")
-	rustToolchainPath := filepath.Join(workspace, "rust-toolchain")
-	pyprojectPath := filepath.Join(workspace, "pyproject.toml")
-	pythonVersionPath := filepath.Join(workspace, ".python-version")
-	runtimeTxtPath := filepath.Join(workspace, "runtime.txt")
-
-	s := scanResult{
-		workspace: workspace,
+	s := scanResult{workspace: workspace}
+	root, err := os.OpenRoot(workspace)
+	if err != nil {
+		return s
 	}
-
-	s.hasPom = fileExists(pomPath)
-	s.hasGradleGroovy = fileExists(gradleGroovyPath)
-	s.hasGradleKts = fileExists(gradleKtsPath)
-	s.hasGradleSettingsGroovy = fileExists(filepath.Join(workspace, "settings.gradle"))
-	s.hasGradleSettingsKts = fileExists(filepath.Join(workspace, "settings.gradle.kts"))
+	defer root.Close()
+	hasFile := func(name string) bool {
+		info, err := root.Stat(name)
+		return err == nil && info.Mode().IsRegular()
+	}
+	s.hasPom = hasFile("pom.xml")
+	s.hasGradleGroovy = hasFile("build.gradle")
+	s.hasGradleKts = hasFile("build.gradle.kts")
+	s.hasGradleSettingsGroovy = hasFile("settings.gradle")
+	s.hasGradleSettingsKts = hasFile("settings.gradle.kts")
 	s.hasGradle = s.hasGradleGroovy || s.hasGradleKts || s.hasGradleSettingsGroovy || s.hasGradleSettingsKts
 	s.hasJava = s.hasPom || s.hasGradle
 
-	s.hasGo = fileExists(goModPath)
+	s.hasGo = hasFile(goModuleFile)
 
-	s.hasCargo = fileExists(cargoPath)
-	hasRustToolchainToml := fileExists(rustToolchainTomlPath)
-	s.hasRustToolchain = fileExists(rustToolchainPath)
+	s.hasCargo = hasFile("Cargo.toml")
+	hasRustToolchainToml := hasFile("rust-toolchain.toml")
+	s.hasRustToolchain = hasFile("rust-toolchain")
 	s.hasRust = s.hasCargo || hasRustToolchainToml || s.hasRustToolchain
 
-	s.hasPyproject = fileExists(pyprojectPath)
-	s.hasPythonVersion = fileExists(pythonVersionPath)
-	s.hasRuntimeTxt = fileExists(runtimeTxtPath)
+	s.hasPyproject = hasFile("pyproject.toml")
+	s.hasPythonVersion = hasFile(".python-version")
+	s.hasRuntimeTxt = hasFile("runtime.txt")
 	if s.hasPyproject {
-		content, err := os.ReadFile(pyprojectPath)
+		content, err := root.ReadFile("pyproject.toml")
 		if err == nil {
 			text := string(content)
 			s.pyprojectLoaded = true

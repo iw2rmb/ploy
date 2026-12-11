@@ -18,6 +18,7 @@ type RunStatusReport struct {
 
 // RunEntry captures repo-level status, job graph data, and report links for a single repo attempt.
 type RunEntry struct {
+	BuildDir        string                `json:"build_dir,omitempty"`
 	RepoID          domaintypes.RepoID    `json:"repo_id"`
 	RepoURL         string                `json:"repo_url"`
 	BaseRef         string                `json:"base_ref"`

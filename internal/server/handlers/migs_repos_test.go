@@ -358,9 +358,10 @@ https://github.com/org/existing,main`,
 			}(),
 			migID:       "mig123",
 			contentType: "text/csv",
-			body:        "repo_url,base_ref\nhttps://github.com/org/repo.git/,main",
+			body:        "repo_url,base_ref,build_dir\nhttps://github.com/org/repo.git/,main,services/api\nhttps://github.com/org/other,main,../outside",
 			wantStatus:  http.StatusOK,
 			wantCreated: 1,
+			wantFailed:  1,
 			verify: func(t *testing.T, m *handlerStore) {
 				t.Helper()
 				assertCalled(t, "GetMigRepoByURL", m.getMigRepoByURL.called)
@@ -368,6 +369,9 @@ https://github.com/org/existing,main`,
 					t.Fatalf("GetMigRepoByURL repo_url mismatch: got=%q want=%q", m.getMigRepoByURL.params.Url, "https://github.com/org/repo")
 				}
 				assertCalled(t, "UpsertMigRepo", m.upsertMigRepo.called)
+				if m.upsertMigRepo.params.BuildDir != "services/api" {
+					t.Fatalf("build_dir = %q", m.upsertMigRepo.params.BuildDir)
+				}
 				if m.upsertMigRepo.params.Url != "https://github.com/org/repo" {
 					t.Fatalf("UpsertMigRepo repo_url mismatch: got=%q want=%q", m.upsertMigRepo.params.Url, "https://github.com/org/repo")
 				}

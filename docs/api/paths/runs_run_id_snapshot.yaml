@@ -4,3 +4,9 @@ get:
   responses:
     "200":
       description: Snapshot stream.
+      headers:
+        X-Ploy-Build-Dir:
+          schema: { type: string }
+          description: Selected checkout-relative directory, percent-encoded as a URL path segment.
+    "422":
+      description: The selected directory is unavailable or automatic selection found multiple candidates.

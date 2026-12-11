@@ -180,6 +180,9 @@ RunExecution:
     status, attempt count, and timing information.
     Note: repo_id is NanoID(8), run_id is KSUID (27 characters).
   properties:
+    build_dir:
+      type: string
+      description: Selected checkout-relative directory. Omitted while automatic selection is pending.
     run_id:
       type: string
       description: Run ID (KSUID string).
@@ -239,6 +242,9 @@ RunSummary:
     Run summary for one repository execution, with optional aggregated wave counts.
     Note: id is now a KSUID-backed string (27 characters).
   properties:
+    build_dir:
+      type: string
+      description: Selected checkout-relative directory. Omitted while automatic selection is pending.
     id:
       type: string
       minLength: 1
@@ -343,6 +349,9 @@ CreateRunResponse:
 RunSubmitRequest:
   type: object
   properties:
+    build_dir:
+      type: string
+      description: Clean checkout-relative build directory. The checkout root is ".". Omission requests automatic selection.
     repo_url:
       type: string
       description: "Repository URL. Allowed schemes: https://, ssh://, file://."
@@ -462,6 +471,9 @@ SetMigSpecResponse:
 AddMigRepoRequest:
   type: object
   properties:
+    build_dir:
+      type: string
+      description: Clean checkout-relative build directory. The checkout root is ".". Omission requests automatic selection.
     repo_url:
       type: string
       description: "Repository URL. Allowed schemes: https://, ssh://, file://."
@@ -471,6 +483,9 @@ AddMigRepoRequest:
 MigRepo:
   type: object
   properties:
+    build_dir:
+      type: string
+      description: Clean checkout-relative build directory. The checkout root is ".". Omission requests automatic selection.
     id: { type: string, description: "Repo ID (NanoID string)" }
     mig_id: { type: string, description: "Mig ID (NanoID string)" }
     repo_url:
@@ -664,6 +679,7 @@ MigsRunSummary:
       description: |
         Additional run metadata as string key-value pairs. Contains derived
         failure/cancellation context and diagnostics:
+        - `build_dir`: Selected checkout-relative build directory, when available.
         - `repo_base_ref`: Base Git ref used for this run (e.g., "main").
         - `gate_summary`: Build Gate health summary from run stats.
         - `orw_error_kind`: ORW runtime failure kind from `/out/report.json` when ORW fails.
@@ -758,6 +774,9 @@ StageStatus:
 NodeClaimResponse:
   type: object
   properties:
+    build_dir:
+      type: string
+      description: Selected checkout-relative directory. Omitted while automatic selection is pending.
     job_token:
       type: string
       description: Bearer token for JVM version lookups during this job.

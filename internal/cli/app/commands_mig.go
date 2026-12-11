@@ -87,13 +87,16 @@ func newMigRepoCmd(stderr io.Writer) *cobra.Command {
 }
 
 func newMigRepoAddCmd(stderr io.Writer) *cobra.Command {
+	var buildDir string
 	cmd := &cobra.Command{Use: "add <mig-id|name> <namespace/repo[:ref]>", Short: "Add a repo to the mig", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
 		return mig.MigRepoAdd(context.Background(), mig.RepoAddOptions{
 			MigRef:       args[0],
 			RepoSelector: args[1],
+			BuildDir:     buildDir,
 			Output:       stderr,
 		})
 	}}
+	cmd.Flags().StringVar(&buildDir, "build-dir", "", "Build directory relative to the repository root (default: automatic)")
 	return cmd
 }
 
