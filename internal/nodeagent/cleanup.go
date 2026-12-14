@@ -200,14 +200,18 @@ func inspectBuildCacheUsage(ctx context.Context, docker *client.Client) ([]clean
 		return docker.Dialer()(ctx)
 	}}
 	defer transport.CloseIdleConnections()
-	// The SDK drops field presence. Missing InUse cannot prove a lease is inactive.
-	type usage struct {
-		BuildCacheUsage *struct{ Items []cleanupBuildCacheRecord }
-	}
-	response, err := httpx.DoJSON[usage](ctx, &http.Client{Transport: transport, Timeout: 30 * time.Second}, http.MethodGet,
+	raw, err := httpx.DoJSON[json.RawMessage](ctx, &http.Client{Transport: transport, Timeout: 30 * time.Second}, http.MethodGet,
 		"http://docker/v1.52/system/df?type=build-cache&verbose=1", nil, http.StatusOK, "inspect cleanup build cache")
 	if err != nil {
 		return nil, err
+	}
+	// Ignore unrelated Docker fields while preserving InUse presence.
+	// The SDK treats missing InUse as false, which cannot prove a lease is inactive.
+	var response struct {
+		BuildCacheUsage *struct{ Items []cleanupBuildCacheRecord }
+	}
+	if err := json.Unmarshal(raw, &response); err != nil {
+		return nil, fmt.Errorf("inspect cleanup build cache: decode response: %w", err)
 	}
 	if response.BuildCacheUsage == nil {
 		return nil, fmt.Errorf("build cache usage is unavailable")

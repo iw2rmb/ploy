@@ -152,6 +152,36 @@ func TestCleanupActivityPreservesUnknownActivity(t *testing.T) {
 	}
 }
 
+// Docker includes unrelated usage fields and can spell the parent list with a leading space.
+func TestCleanupBuildCacheIgnoresMetadataAndRequiresLeaseEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name, item, wantError string
+	}{
+		{"inactive", `"ID":"cache"," Parents":["base"],"Type":"regular","InUse":false`, ""},
+		{"active", `"ID":"cache","Type":"regular","InUse":true`, "unaccounted containerd lease"},
+		{"missing ID", `"InUse":false`, "malformed build cache item"},
+		{"missing InUse", `"ID":"cache"`, "malformed build cache item"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = fmt.Fprintf(w, `{"BuildCacheUsage":{"Items":[{%s}],"TotalCount":1}}`, tc.item)
+			}))
+			defer server.Close()
+			docker, err := client.New(client.WithHost("tcp://" + server.Listener.Addr().String()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer docker.Close()
+			err = checkCleanupActivity(t.Context(), nil, nil, map[string]bool{"cache": true}, func(ctx context.Context) ([]cleanupBuildCacheRecord, error) {
+				return inspectBuildCacheUsage(ctx, docker)
+			})
+			if tc.wantError == "" && err != nil || tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {
+				t.Fatalf("error = %v, want %q", err, tc.wantError)
+			}
+		})
+	}
+}
+
 // Container cleanup retains creation-age filtering, anonymous volumes, and opt-in volume pruning.
 func TestCleanupDockerPreservesDeletionPolicy(t *testing.T) {
 	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
